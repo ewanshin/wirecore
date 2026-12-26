@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{B02795D9-5D44-4F49-8586-EAC66AE1A31E}</ProjectGuid>
+    <RootNamespace>wire_test</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="..\wirecore.config.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="..\wirecore.props" />
+  </ImportGroup>
+  <ItemGroup>
+    <ClCompile Include="wire_test.cpp" />
+  </ItemGroup>
+  <!--
+    The test's own messages. The generated file is compiled with warnings off, as in ProtoLib.vcxproj.
+
+    테스트 전용 메시지다. 생성된 파일은 ProtoLib.vcxproj처럼 경고를 끄고 컴파일한다.
+  -->
+  <ItemGroup>
+    <CustomBuild Include="wire_test.proto">
+      <Command>if not exist "$(NetSysGenDir)" mkdir "$(NetSysGenDir)"
+"$(ProtocExe)" --cpp_out="$(NetSysGenDir)." -I "$(ProjectDir)." "%(FullPath)"</Command>
+      <Message>protoc %(Filename)%(Extension)</Message>
+      <Outputs>$(NetSysGenDir)%(Filename).pb.cc;$(NetSysGenDir)%(Filename).pb.h</Outputs>
+      <AdditionalInputs>$(ProtocExe)</AdditionalInputs>
+    </CustomBuild>
+    <ClCompile Include="$(NetSysGenDir)wire_test.pb.cc">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\common\server_define.h" />
+    <ClInclude Include="..\common\utf8.h" />
+    <ClInclude Include="..\common\console.h" />
+    <ClInclude Include="..\common\error_text.h" />
+    <ClInclude Include="..\common\os_limits.h" />
+    <ClInclude Include="..\common\acceptor_options.h" />
+    <ClInclude Include="..\common\lpn\wire.h" />
+    <ClInclude Include="..\common\lpn\sid.h" />
+    <ClInclude Include="..\common\lpn\frame.h" />
+    <ClInclude Include="..\common\lpn\msgid.h" />
+    <ClInclude Include="..\common\lpn\frame_io.h" />
+    <ClInclude Include="..\common\lpn\dispatcher.h" />
+    <ClInclude Include="..\common\link\wire.h" />
+    <ClInclude Include="..\common\link\record.h" />
+    <ClInclude Include="test_support.h" />
+  </ItemGroup>
+  <!--
+    Build order only: ProtoLib and this project both run protoc into $(NetSysGenDir).
+
+    빌드 순서만을 위한 참조다: ProtoLib와 이 프로젝트가 둘 다 $(NetSysGenDir)에 protoc를 돌린다.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\ProtoLib\ProtoLib.vcxproj">
+      <Project>{A964BDA8-1DDD-40A2-96B4-E3F0694E282D}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

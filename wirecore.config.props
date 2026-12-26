@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Stage 1 of the shared Visual Studio settings. Every vcxproj imports this between
+  Microsoft.Cpp.Default.props and Microsoft.Cpp.props, because the toolset and runtime
+  flavour must be known before Microsoft.Cpp.props is evaluated.
+  Compile/link settings live in wirecore.props (stage 2).
+
+  공유 Visual Studio 설정의 1단계. 모든 vcxproj가 Microsoft.Cpp.Default.props와
+  Microsoft.Cpp.props 사이에서 이 파일을 import한다. Microsoft.Cpp.props를 평가하기 전에
+  toolset과 런타임 종류를 알아야 하기 때문이다. 컴파일/링크 설정은 wirecore.props(2단계)에 있다.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Configuration">
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration" Condition="'$(Configuration)'=='Debug'">
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration" Condition="'$(Configuration)'=='Release'">
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+  </PropertyGroup>
+</Project>

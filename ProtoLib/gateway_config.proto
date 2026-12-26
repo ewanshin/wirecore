@@ -1,0 +1,40 @@
+syntax = "proto2";
+
+// Environment file of GatewayServer, read from JSON with protobuf's JsonStringToMessage. Unknown keys are rejected.
+// The server's identity (--ip, --sid) comes from the command line, never from this file.
+//
+// GatewayServer의 환경 파일이다. protobuf의 JsonStringToMessage로 JSON에서 읽는다. 모르는 키는 거부한다.
+// 서버의 신원(--ip, --sid)은 명령줄에서 오며 이 파일에서는 오지 않는다.
+package config;
+
+import "base_config.proto";
+
+// The client acceptor. The address is --ip.
+// 클라이언트 acceptor. 주소는 --ip다.
+message listen_config {
+  optional uint32 port = 1; // 1..65535, default 10000 / 1..65535, 기본 10000
+  optional uint32 threads = 2; // shards, one thread each, 1..256, default 1 / 샤드, 샤드마다 스레드 하나, 1..256, 기본 1
+  optional int32 backlog = 3; // listen queue length, default 1024 / listen 큐 길이, 기본 1024
+  optional uint32 max_sessions = 4; // sessions at once, default 1000 / 동시 세션 수, 기본 1000
+}
+
+// One backend the gateway connects to.
+// gateway가 연결하는 뒷단 하나.
+message backend_config {
+  // domain.idc.type.id; type is the tunnel id (0..31), id is not 0
+  // domain.idc.type.id. type은 터널 id(0..31)이고 id는 0이 아니다
+  optional string sid = 1;
+  optional string endpoint = 2; // tcp://<host>:<port> / 뒷단의 link 주소
+}
+
+// The file.
+// 파일 전체다.
+message gateway_config {
+  optional log_config log = 1;
+  optional link_config link = 2;
+  optional listen_config listen = 3;
+  // drop a client after this long without a packet, default 5000
+  // 패킷이 하나도 없는 채로 이 시간이 지나면 클라이언트를 끊는다. 기본 5000
+  optional uint32 session_timeout_ms = 4;
+  repeated backend_config backends = 5; // at least one, no sid twice / 하나 이상, 같은 sid는 두 번 쓰지 않는다
+}

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Stage 2 of the shared Visual Studio settings. Every vcxproj imports this in its
+  PropertySheets group. Keep these values in step with the root CMakeLists.txt
+  (include paths, preprocessor definitions, language standard, warning level).
+  Paths are anchored on this file, not on $(SolutionDir), so a vcxproj also builds alone.
+  A props file that imports this one can move OutDir and IntDir: set NetSysOutRoot (with a trailing
+  backslash) before the import. third_party\_install\ and the generated code stay under this folder.
+
+  공유 Visual Studio 설정의 2단계. 모든 vcxproj가 PropertySheets 그룹에서 이 파일을 import한다.
+  이 값들은 루트 CMakeLists.txt와 맞춘다(include 경로, 전처리기 정의, 언어 표준, 경고 수준).
+  경로는 $(SolutionDir)가 아니라 이 파일을 기준으로 한다. 그래서 vcxproj 하나만으로도 빌드된다.
+  이 파일을 import하는 props는 OutDir와 IntDir를 옮길 수 있다. import하기 전에 NetSysOutRoot를(끝에 \를 붙여)
+  정한다. third_party\_install\과 생성 코드는 이 폴더 아래에 남는다.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <NetSysRoot>$(MSBuildThisFileDirectory)</NetSysRoot>
+    <!-- Output root. An importing props file may set it first. -->
+    <!-- 출력 루트. import하는 props가 먼저 정할 수 있다. -->
+    <NetSysOutRoot Condition="'$(NetSysOutRoot)'==''">$(NetSysRoot)build\vs\</NetSysOutRoot>
+    <OutDir>$(NetSysOutRoot)$(Configuration)\bin\</OutDir>
+    <IntDir>$(NetSysOutRoot)$(Configuration)\obj\$(ProjectName)\</IntDir>
+    <!-- protobuf installed by tools\build_protobuf.ps1 (not built by this solution). -->
+    <!-- tools\build_protobuf.ps1이 설치한 protobuf(이 솔루션이 빌드하지 않는다). -->
+    <ProtobufDir>$(NetSysRoot)third_party\_install\protobuf\$(Configuration)\</ProtobufDir>
+    <ProtocExe>$(ProtobufDir)bin\protoc.exe</ProtocExe>
+    <!-- libzmq installed by tools\build_zmq.ps1 (not built by this solution). -->
+    <!-- tools\build_zmq.ps1이 설치한 libzmq(이 솔루션이 빌드하지 않는다). -->
+    <ZmqDir>$(NetSysRoot)third_party\_install\libzmq\$(Configuration)\</ZmqDir>
+    <ZmqInclude>$(ZmqDir)include</ZmqInclude>
+    <ZmqLib>$(ZmqDir)lib</ZmqLib>
+    <!-- Code generated from .proto files. Shared by both configurations. -->
+    <!-- .proto 파일에서 생성한 코드. 두 구성이 함께 쓴다. -->
+    <NetSysGenDir>$(NetSysRoot)build\vs\gen\</NetSysGenDir>
+    <!-- External include dirs: warnings from these headers are suppressed (see ExternalWarningLevel). -->
+    <!-- 외부 include 폴더. 이 헤더들의 경고는 끈다(ExternalWarningLevel 참고). -->
+    <!-- spdlog is header-only and included only by LogLib\logger.cpp. -->
+    <!-- spdlog는 header-only이고 LogLib\logger.cpp만 include한다. -->
+    <ExternalIncludePath>$(ProtobufDir)include;$(ZmqInclude);$(NetSysGenDir);$(NetSysRoot)third_party\spdlog\include;$(ExternalIncludePath)</ExternalIncludePath>
+    <LibraryPath>$(ProtobufDir)lib;$(ZmqLib);$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(NetSysRoot);$(NetSysRoot)third_party\asio\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>ASIO_STANDALONE;ASIO_NO_DEPRECATED;ZMQ_STATIC;_WIN32_WINNT=0x0A00;WIN32_LEAN_AND_MEAN;NOMINMAX;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <WarningLevel>Level4</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>ws2_32.lib;mswsock.lib;rpcrt4.lib;iphlpapi.lib;libzmq.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>libprotobufd.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>libprotobuf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+  <!-- libzmq has no header-only mode: every executable links it. -->
+  <!-- libzmq는 header-only 방식이 없다. 모든 실행 파일이 링크한다. -->
+  <Target Name="NetSysCheckZmq" BeforeTargets="PrepareForBuild" Condition="'$(ConfigurationType)'=='Application'">
+    <Error Condition="!Exists('$(ZmqLib)\libzmq.lib')"
+           Text="libzmq is not installed for $(Configuration). Run: powershell -ExecutionPolicy Bypass -File tools\build_zmq.ps1  (expected $(ZmqLib)\libzmq.lib)" />
+  </Target>
+</Project>

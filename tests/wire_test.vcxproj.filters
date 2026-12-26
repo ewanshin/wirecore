@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Proto Files">
+      <UniqueIdentifier>{5C2B8D61-0E4A-4F3B-9A77-2D1E6C8B4F20}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Generated">
+      <UniqueIdentifier>{8E3F1A92-6B7C-4D05-B1C4-7A9D2E5F6031}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="common">
+      <UniqueIdentifier>{0B1E7C52-3F64-4C0A-9D1B-5A7E2C9F4D10}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="common\lpn">
+      <UniqueIdentifier>{3D9A4E17-52C8-4B6F-A0E3-91F7C2D8B645}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="common\link">
+      <UniqueIdentifier>{8A2F6C41-9B3E-4D75-B1C8-6E04A7F3D529}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="wire_test.cpp"><Filter>Source Files</Filter></ClCompile>
+    <CustomBuild Include="wire_test.proto"><Filter>Proto Files</Filter></CustomBuild>
+    <ClCompile Include="$(NetSysGenDir)wire_test.pb.cc"><Filter>Generated</Filter></ClCompile>
+    <ClInclude Include="..\common\server_define.h"><Filter>common</Filter></ClInclude>
+    <ClInclude Include="..\common\utf8.h"><Filter>common</Filter></ClInclude>
+    <ClInclude Include="..\common\console.h"><Filter>common</Filter></ClInclude>
+    <ClInclude Include="..\common\error_text.h"><Filter>common</Filter></ClInclude>
+    <ClInclude Include="..\common\os_limits.h"><Filter>common</Filter></ClInclude>
+    <ClInclude Include="..\common\acceptor_options.h"><Filter>common</Filter></ClInclude>
+    <ClInclude Include="..\common\lpn\wire.h"><Filter>common\lpn</Filter></ClInclude>
+    <ClInclude Include="..\common\lpn\sid.h"><Filter>common\lpn</Filter></ClInclude>
+    <ClInclude Include="..\common\lpn\frame.h"><Filter>common\lpn</Filter></ClInclude>
+    <ClInclude Include="..\common\lpn\msgid.h"><Filter>common\lpn</Filter></ClInclude>
+    <ClInclude Include="..\common\lpn\frame_io.h"><Filter>common\lpn</Filter></ClInclude>
+    <ClInclude Include="..\common\lpn\dispatcher.h"><Filter>common\lpn</Filter></ClInclude>
+    <ClInclude Include="..\common\link\wire.h"><Filter>common\link</Filter></ClInclude>
+    <ClInclude Include="..\common\link\record.h"><Filter>common\link</Filter></ClInclude>
+    <ClInclude Include="test_support.h"><Filter>Header Files</Filter></ClInclude>
+  </ItemGroup>
+</Project>

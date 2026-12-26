@@ -1,0 +1,31 @@
+syntax = "proto2";
+
+// Sections of the environment file that every server has. Each <server>_config.proto imports this file.
+// Every field is optional: an absent field, and 0 in a number, keeps the built-in default.
+// These messages never go on the wire, so they are outside the msgid naming conventions.
+//
+// 모든 서버가 가지는 환경 파일 섹션. 각 <server>_config.proto가 이 파일을 import한다.
+// 모든 필드는 optional이다. 없는 필드와 숫자의 0은 내장 기본값을 유지한다.
+// 이 메시지들은 와이어에 실리지 않으므로 msgid 이름 규약 밖에 있다.
+package config;
+
+message log_config {
+  // trace | debug | info | warn | error | fatal | off
+  // 로그 레벨: trace | debug | info | warn | error | fatal | off 중 하나
+  optional string level = 1;
+  // folder for the daily log file; empty or absent = no file log
+  // 일별 로그 파일의 폴더. 비어 있거나 없으면 파일 로그를 쓰지 않는다
+  optional string dir = 2;
+  optional bool console = 3; // write to the console; default true / 콘솔에 쓴다. 기본값 true
+}
+
+// The server link (docs/architecture.md, "LinkLib").
+// 서버 link (docs/architecture.md, "LinkLib").
+message link_config {
+  optional int32 ping_interval_ms = 1; // PING period, default 1000 / PING 주기, 기본 1000
+  // a silent peer is dead after this, default 5000; longer than ping_interval_ms
+  // 이 시간 동안 조용한 상대는 죽은 것이다. 기본 5000. ping_interval_ms보다 길어야 한다
+  optional int32 dead_after_ms = 2;
+  optional int32 sndhwm = 3; // messages queued per peer, default 10000 / 상대마다 큐에 쌓는 메시지, 기본 10000
+  optional int32 io_threads = 4; // ZeroMQ I/O threads, 1..64, default 1 / ZeroMQ I/O 스레드, 1..64, 기본 1
+}
