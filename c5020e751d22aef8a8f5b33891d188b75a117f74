@@ -1,0 +1,19 @@
+공유 서버 코드를 가져옴
+
+클라이언트 와이어, 서버 link, 로거, 프로세스 생명주기, 뒷단 샤드, gateway를
+이전의 비공개 프로젝트에서 가져왔다. 클라이언트 와이어, 로거, wire_test는
+strandwire(https://github.com/ewanshin/strandwire)에서 시작했다.
+
+- 라이브러리: LogLib, LinkLib, ProtoLib(서버 설정 스키마), AppLib,
+  BackendLib, GatewayLib. header-only인 common/lpn과 common/link.
+- 실행 파일: GatewayServer와 예시 뒷단 EchoServer(mode echo, sink,
+  multicast).
+- 테스트: wire_test(자기 tests/wire_test.proto와 함께), link_test,
+  backend_test, gateway_test, check_vs_sync.
+- 빌드: Windows, Linux, macOS용 CMake 프리셋(add_subdirectory 아래에서도
+  동작하고 테스트는 최상위일 때만)과 손으로 관리하는 wirecore.sln.
+- 서브모듈: asio 1.38.2, protobuf 3.21.12, spdlog 1.17.0, libzmq 4.3.5.
+- 문서: README, docs/architecture, docs/build, docs/protocol과 각각의
+  한국어판. CI는 master로의 push와 pull request에서 돈다.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
