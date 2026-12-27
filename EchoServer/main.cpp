@@ -1,12 +1,12 @@
 // EchoServer: the backend used to test and measure the gateway. Its mode (echo, sink, multicast) says what a DATA
-// payload gets. The process lifecycle is backend_app (BackendLib/backend_app.h); this file reads echo_config.proto
-// and makes the echo service of each shard.
+// payload gets. The process lifecycle is backend_app (wirecore/backend/backend_app.h); this file reads
+// echo_config.proto and makes the echo service of each shard.
 //
 // Exit codes: 0 success, 1 configuration or logger, 2 init_instance (the link port), 3 start.
 //
 // EchoServer: gateway를 시험하고 측정하는 데 쓰는 뒷단. mode(echo, sink, multicast)가 DATA 페이로드의 처리를
-// 정한다. 프로세스 생명주기는 backend_app(BackendLib/backend_app.h)이다. 이 파일은 echo_config.proto를 읽고 샤드마다
-// echo 서비스를 만든다.
+// 정한다. 프로세스 생명주기는 backend_app(wirecore/backend/backend_app.h)이다. 이 파일은 echo_config.proto를
+// 읽고 샤드마다 echo 서비스를 만든다.
 //
 // 종료 코드: 0 성공, 1 설정이나 로거, 2 init_instance(link 포트), 3 start.
 
@@ -15,9 +15,9 @@
 #include <memory>
 #include <string>
 
-#include "BackendLib/backend_app.h"
-#include "BackendLib/echo_service.h"
-#include "common/console.h"
+#include "wirecore/backend/backend_app.h"
+#include "wirecore/echo/echo_service.h"
+#include "wirecore/common/console.h"
 #include "echo_config.pb.h"
 
 namespace

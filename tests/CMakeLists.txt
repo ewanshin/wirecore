@@ -15,19 +15,19 @@ add_custom_command(
 # wire_test.vcxproj처럼 wire_test에 바로 컴파일한다.
 add_executable(wire_test wire_test.cpp ${_gen_dir}/wire_test.pb.cc)
 target_include_directories(wire_test SYSTEM PRIVATE ${_gen_dir})
-target_link_libraries(wire_test PRIVATE netsys_common)
+target_link_libraries(wire_test PRIVATE wirecore_common wirecore_lpn wirecore_testing)
 add_test(NAME wire_test COMMAND wire_test)
 
 add_executable(link_test link_test.cpp)
-target_link_libraries(link_test PRIVATE netsys_common LinkLib)
+target_link_libraries(link_test PRIVATE wirecore_link wirecore_testing)
 add_test(NAME link_test COMMAND link_test)
 
 add_executable(backend_test backend_test.cpp)
-target_link_libraries(backend_test PRIVATE netsys_common BackendLib)
+target_link_libraries(backend_test PRIVATE wirecore_backend wirecore_echo wirecore_testing)
 add_test(NAME backend_test COMMAND backend_test)
 
 add_executable(gateway_test gateway_test.cpp)
-target_link_libraries(gateway_test PRIVATE netsys_common GatewayLib BackendLib)
+target_link_libraries(gateway_test PRIVATE wirecore_gateway wirecore_backend wirecore_echo wirecore_testing)
 add_test(NAME gateway_test COMMAND gateway_test)
 
 # The Visual Studio solution (wirecore.sln) is maintained by hand next to these CMake
@@ -37,11 +37,12 @@ add_test(NAME gateway_test COMMAND gateway_test)
 # vcxproj와 CMake 타깃의 소스 목록이 다르면 이 테스트가 실패한다.
 set(_vs_sync_manifest "")
 foreach(_pair IN ITEMS
-    "LogLib=LogLib/LogLib.vcxproj"
-    "LinkLib=LinkLib/LinkLib.vcxproj"
-    "AppLib=AppLib/AppLib.vcxproj"
-    "BackendLib=BackendLib/BackendLib.vcxproj"
-    "GatewayLib=GatewayLib/GatewayLib.vcxproj"
+    "wirecore_logging=wirecore/logging/wirecore_logging.vcxproj"
+    "wirecore_link=wirecore/link/wirecore_link.vcxproj"
+    "wirecore_app=wirecore/app/wirecore_app.vcxproj"
+    "wirecore_backend=wirecore/backend/wirecore_backend.vcxproj"
+    "wirecore_echo=wirecore/echo/wirecore_echo.vcxproj"
+    "wirecore_gateway=wirecore/gateway/wirecore_gateway.vcxproj"
     "EchoServer=EchoServer/EchoServer.vcxproj"
     "GatewayServer=GatewayServer/GatewayServer.vcxproj"
     "wire_test=tests/wire_test.vcxproj"
@@ -52,23 +53,26 @@ foreach(_pair IN ITEMS
   list(GET _parts 0 _tgt)
   list(GET _parts 1 _proj)
   get_target_property(_srcs ${_tgt} SOURCES)
-  # A vcxproj names a generated file through $(NetSysGenDir).
-  # vcxproj는 생성 파일을 $(NetSysGenDir)로 가리킨다.
-  string(REPLACE "${_gen_dir}/" "$(NetSysGenDir)" _srcs "${_srcs}")
+  # A vcxproj names a generated file through $(WirecoreGenDir).
+  # vcxproj는 생성 파일을 $(WirecoreGenDir)로 가리킨다.
+  string(REPLACE "${_gen_dir}/" "$(WirecoreGenDir)" _srcs "${_srcs}")
   string(APPEND _vs_sync_manifest
     "list(APPEND VS_SYNC_TARGETS ${_tgt})\n"
     "set(VS_SYNC_PROJECT_${_tgt} \"${_proj}\")\n"
     "set(VS_SYNC_SOURCES_${_tgt} \"${_srcs}\")\n")
 endforeach()
 
-# ProtoLib compiles generated code, so its source lists cannot match. Compare the .proto lists
-# instead: CMake's NETSYS_PROTO_FILES against the vcxproj's <CustomBuild> items.
-get_target_property(_protos ProtoLib NETSYS_PROTO_FILES)
+# wirecore_proto compiles generated code, so its source lists cannot match. Compare the .proto lists
+# instead: CMake's WIRECORE_PROTO_FILES against the vcxproj's <CustomBuild> items.
+#
+# wirecore_proto는 생성 코드를 컴파일하므로 소스 목록이 같을 수 없다. 대신 .proto 목록을 비교한다:
+# CMake의 WIRECORE_PROTO_FILES와 vcxproj의 <CustomBuild> 항목.
+get_target_property(_protos wirecore_proto WIRECORE_PROTO_FILES)
 string(APPEND _vs_sync_manifest
-  "list(APPEND VS_SYNC_TARGETS ProtoLib)\n"
-  "set(VS_SYNC_PROJECT_ProtoLib \"ProtoLib/ProtoLib.vcxproj\")\n"
-  "set(VS_SYNC_SOURCES_ProtoLib \"${_protos}\")\n"
-  "set(VS_SYNC_TAG_ProtoLib \"CustomBuild\")\n")
+  "list(APPEND VS_SYNC_TARGETS wirecore_proto)\n"
+  "set(VS_SYNC_PROJECT_wirecore_proto \"wirecore/proto/wirecore_proto.vcxproj\")\n"
+  "set(VS_SYNC_SOURCES_wirecore_proto \"${_protos}\")\n"
+  "set(VS_SYNC_TAG_wirecore_proto \"CustomBuild\")\n")
 
 file(WRITE ${CMAKE_BINARY_DIR}/vs_sync_manifest.cmake "${_vs_sync_manifest}")
 

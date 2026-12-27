@@ -29,47 +29,45 @@
     <ClCompile Include="wire_test.cpp" />
   </ItemGroup>
   <!--
-    The test's own messages. The generated file is compiled with warnings off, as in ProtoLib.vcxproj.
+    The test's own messages. The generated file is compiled with warnings off, as in wirecore_proto.vcxproj.
 
-    테스트 전용 메시지다. 생성된 파일은 ProtoLib.vcxproj처럼 경고를 끄고 컴파일한다.
+    테스트 전용 메시지다. 생성된 파일은 wirecore_proto.vcxproj처럼 경고를 끄고 컴파일한다.
   -->
   <ItemGroup>
     <CustomBuild Include="wire_test.proto">
-      <Command>if not exist "$(NetSysGenDir)" mkdir "$(NetSysGenDir)"
-"$(ProtocExe)" --cpp_out="$(NetSysGenDir)." -I "$(ProjectDir)." "%(FullPath)"</Command>
+      <Command>if not exist "$(WirecoreGenDir)" mkdir "$(WirecoreGenDir)"
+"$(ProtocExe)" --cpp_out="$(WirecoreGenDir)." -I "$(ProjectDir)." "%(FullPath)"</Command>
       <Message>protoc %(Filename)%(Extension)</Message>
-      <Outputs>$(NetSysGenDir)%(Filename).pb.cc;$(NetSysGenDir)%(Filename).pb.h</Outputs>
+      <Outputs>$(WirecoreGenDir)%(Filename).pb.cc;$(WirecoreGenDir)%(Filename).pb.h</Outputs>
       <AdditionalInputs>$(ProtocExe)</AdditionalInputs>
     </CustomBuild>
-    <ClCompile Include="$(NetSysGenDir)wire_test.pb.cc">
+    <ClCompile Include="$(WirecoreGenDir)wire_test.pb.cc">
       <WarningLevel>TurnOffAllWarnings</WarningLevel>
       <SDLCheck>false</SDLCheck>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="..\common\server_define.h" />
-    <ClInclude Include="..\common\utf8.h" />
-    <ClInclude Include="..\common\console.h" />
-    <ClInclude Include="..\common\error_text.h" />
-    <ClInclude Include="..\common\os_limits.h" />
-    <ClInclude Include="..\common\acceptor_options.h" />
-    <ClInclude Include="..\common\lpn\wire.h" />
-    <ClInclude Include="..\common\lpn\sid.h" />
-    <ClInclude Include="..\common\lpn\frame.h" />
-    <ClInclude Include="..\common\lpn\msgid.h" />
-    <ClInclude Include="..\common\lpn\frame_io.h" />
-    <ClInclude Include="..\common\lpn\dispatcher.h" />
-    <ClInclude Include="..\common\link\wire.h" />
-    <ClInclude Include="..\common\link\record.h" />
-    <ClInclude Include="test_support.h" />
+    <ClInclude Include="..\wirecore\common\server_define.h" />
+    <ClInclude Include="..\wirecore\common\utf8.h" />
+    <ClInclude Include="..\wirecore\common\console.h" />
+    <ClInclude Include="..\wirecore\common\error_text.h" />
+    <ClInclude Include="..\wirecore\common\os_limits.h" />
+    <ClInclude Include="..\wirecore\common\acceptor_options.h" />
+    <ClInclude Include="..\wirecore\lpn\wire.h" />
+    <ClInclude Include="..\wirecore\lpn\sid.h" />
+    <ClInclude Include="..\wirecore\lpn\frame.h" />
+    <ClInclude Include="..\wirecore\lpn\msgid.h" />
+    <ClInclude Include="..\wirecore\lpn\frame_io.h" />
+    <ClInclude Include="..\wirecore\lpn\dispatcher.h" />
+    <ClInclude Include="..\wirecore\testing\test_support.h" />
   </ItemGroup>
   <!--
-    Build order only: ProtoLib and this project both run protoc into $(NetSysGenDir).
+    Build order only: wirecore_proto and this project both run protoc into $(WirecoreGenDir).
 
-    빌드 순서만을 위한 참조다: ProtoLib와 이 프로젝트가 둘 다 $(NetSysGenDir)에 protoc를 돌린다.
+    빌드 순서만을 위한 참조다: wirecore_proto와 이 프로젝트가 둘 다 $(WirecoreGenDir)에 protoc를 돌린다.
   -->
   <ItemGroup>
-    <ProjectReference Include="..\ProtoLib\ProtoLib.vcxproj">
+    <ProjectReference Include="..\wirecore\proto\wirecore_proto.vcxproj">
       <Project>{A964BDA8-1DDD-40A2-96B4-E3F0694E282D}</Project>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>

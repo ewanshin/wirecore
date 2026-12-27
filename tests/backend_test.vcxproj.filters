@@ -12,6 +12,6 @@
     <ClCompile Include="backend_test.cpp"><Filter>Source Files</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="test_support.h"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="..\wirecore\testing\test_support.h"><Filter>Header Files</Filter></ClInclude>
   </ItemGroup>
 </Project>

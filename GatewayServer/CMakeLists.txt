@@ -1,2 +1,2 @@
 add_executable(GatewayServer main.cpp)
-target_link_libraries(GatewayServer PRIVATE netsys_common GatewayLib)
+target_link_libraries(GatewayServer PRIVATE wirecore_common wirecore_gateway)

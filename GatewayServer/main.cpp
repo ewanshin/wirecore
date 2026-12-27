@@ -1,18 +1,18 @@
 // GatewayServer: the gateway process. Clients connect to it; it forwards their packets to the backends over the
 // server link without reading them.
-// The process lifecycle is gateway_app (GatewayLib/gateway_app.h).
+// The process lifecycle is gateway_app (wirecore/gateway/gateway_app.h).
 //
 // Exit codes: 0 success, 1 configuration or logger, 2 init_instance (the link or the listen port), 3 start.
 //
 // GatewayServer: gateway 프로세스. 클라이언트가 여기에 연결한다. 패킷을 읽지 않고 서버 link로 뒷단에 넘긴다.
-// 프로세스 생명주기는 gateway_app(GatewayLib/gateway_app.h)이다.
+// 프로세스 생명주기는 gateway_app(wirecore/gateway/gateway_app.h)이다.
 //
 // 종료 코드: 0 성공, 1 설정이나 로거, 2 init_instance(link 또는 listen 포트), 3 start.
 
 #include <iostream>
 
-#include "GatewayLib/gateway_app.h"
-#include "common/console.h"
+#include "wirecore/gateway/gateway_app.h"
+#include "wirecore/common/console.h"
 
 namespace
 {

@@ -26,14 +26,14 @@
 
 #include "wire_test.pb.h"
 #include <google/protobuf/stubs/logging.h>
-#include "common/lpn/dispatcher.h"
-#include "common/lpn/frame.h"
-#include "common/lpn/frame_io.h"
-#include "common/lpn/msgid.h"
-#include "common/lpn/sid.h"
-#include "common/lpn/wire.h"
-#include "common/utf8.h"
-#include "tests/test_support.h"
+#include "wirecore/lpn/dispatcher.h"
+#include "wirecore/lpn/frame.h"
+#include "wirecore/lpn/frame_io.h"
+#include "wirecore/lpn/msgid.h"
+#include "wirecore/lpn/sid.h"
+#include "wirecore/lpn/wire.h"
+#include "wirecore/common/utf8.h"
+#include "wirecore/testing/test_support.h"
 
 #define CHECK(cond)                                                                                                    \
     do                                                                                                                 \

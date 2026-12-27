@@ -14,7 +14,8 @@ foreach(tgt IN LISTS VS_SYNC_TARGETS)
     continue()
   endif()
 
-  # Which vcxproj item type to compare. ClCompile by default; ProtoLib uses CustomBuild (.proto).
+  # Which vcxproj item type to compare. ClCompile by default; wirecore_proto uses CustomBuild (.proto).
+  # 비교할 vcxproj 항목 종류. 기본은 ClCompile이고 wirecore_proto는 CustomBuild(.proto)를 쓴다.
   set(tag "ClCompile")
   if(DEFINED VS_SYNC_TAG_${tgt})
     set(tag "${VS_SYNC_TAG_${tgt}}")

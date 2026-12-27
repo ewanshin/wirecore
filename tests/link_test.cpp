@@ -1,9 +1,9 @@
-// Tests of the server-to-server link: the message and record bytes of common/link/, that libzmq is linked and
+// Tests of the server-to-server link: the message and record bytes of wirecore/link/, that libzmq is linked and
 // works, and link_hub (connection notices, PING/PONG, liveness, sending) between real ZeroMQ sockets on 127.0.0.1.
 // The expected bytes are the wire contract (docs/protocol.md section 17). Change them only with the wire.
 // `link_test --verbose` prints the server log at debug level; without it the log is dropped.
 //
-// 서버 간 link 테스트: common/link/의 메시지와 레코드 바이트, libzmq가 링크되고 동작하는지, 그리고 127.0.0.1
+// 서버 간 link 테스트: wirecore/link/의 메시지와 레코드 바이트, libzmq가 링크되고 동작하는지, 그리고 127.0.0.1
 // 위의 실제 ZeroMQ 소켓 사이에서 link_hub(연결 알림, PING/PONG, 생존, 송신)를 확인한다.
 // 기대 바이트열은 와이어 계약이다(docs/protocol.md 17절). 와이어를 바꿀 때만 고친다.
 // `link_test --verbose`는 서버 로그를 debug 수준으로 찍는다. 없으면 로그는 버려진다.
@@ -27,13 +27,13 @@
 #include <asio.hpp>
 #include <zmq.h>
 
-#include "LinkLib/link_coalescer.h"
-#include "LinkLib/link_hub.h"
-#include "LinkLib/link_sender.h"
-#include "LogLib/server_log.h"
-#include "common/link/record.h"
-#include "common/lpn/sid.h"
-#include "tests/test_support.h"
+#include "wirecore/link/link_coalescer.h"
+#include "wirecore/link/link_hub.h"
+#include "wirecore/link/link_sender.h"
+#include "wirecore/logging/server_log.h"
+#include "wirecore/link/record.h"
+#include "wirecore/lpn/sid.h"
+#include "wirecore/testing/test_support.h"
 
 #define CHECK(cond)                                                                                                    \
     do                                                                                                                 \
@@ -1675,10 +1675,10 @@ void test_hub_refused_during_drain()
     std::this_thread::sleep_for(300ms);
 
     // Hold the link thread, let stop() queue its message, then queue more than one wake reads (READS_PER_WAKE, 256,
-    // LinkLib/link_hub.cpp), B's last.
+    // wirecore/link/link_hub.cpp), B's last.
     //
     // link 스레드를 잡고, stop()이 메시지를 넣게 한 뒤, 한 번 깰 때 읽는 것(READS_PER_WAKE, 256,
-    // LinkLib/link_hub.cpp)보다 많이 넣는다. B의 것이 마지막이다.
+    // wirecore/link/link_hub.cpp)보다 많이 넣는다. B의 것이 마지막이다.
     hold = true;
     sender.send(ROUTER_SID, generation_a, data_batch()); // wakes the link thread / link 스레드를 깨운다
     CHECK(wait_until(

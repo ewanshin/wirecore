@@ -29,21 +29,21 @@
 
 #include <asio.hpp>
 
-#include "BackendLib/backend_app.h"
-#include "BackendLib/echo_service.h"
-#include "GatewayLib/backend_table.h"
-#include "GatewayLib/gateway_app.h"
-#include "GatewayLib/gateway_server.h"
-#include "GatewayLib/gateway_shard.h"
-#include "LinkLib/link_hub.h"
-#include "LinkLib/link_sender.h"
-#include "LogLib/server_log.h"
-#include "common/link/record.h"
-#include "common/lpn/frame.h"
-#include "common/lpn/frame_io.h"
-#include "common/lpn/sid.h"
-#include "common/lpn/wire.h"
-#include "tests/test_support.h"
+#include "wirecore/backend/backend_app.h"
+#include "wirecore/echo/echo_service.h"
+#include "wirecore/gateway/backend_table.h"
+#include "wirecore/gateway/gateway_app.h"
+#include "wirecore/gateway/gateway_server.h"
+#include "wirecore/gateway/gateway_shard.h"
+#include "wirecore/link/link_hub.h"
+#include "wirecore/link/link_sender.h"
+#include "wirecore/logging/server_log.h"
+#include "wirecore/link/record.h"
+#include "wirecore/lpn/frame.h"
+#include "wirecore/lpn/frame_io.h"
+#include "wirecore/lpn/sid.h"
+#include "wirecore/lpn/wire.h"
+#include "wirecore/testing/test_support.h"
 
 #define CHECK(cond)                                                                                                    \
     do                                                                                                                 \

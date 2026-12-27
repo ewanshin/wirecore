@@ -10,6 +10,6 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="link_test.cpp"><Filter>Source Files</Filter></ClCompile>
-    <ClInclude Include="test_support.h"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="..\wirecore\testing\test_support.h"><Filter>Header Files</Filter></ClInclude>
   </ItemGroup>
 </Project>

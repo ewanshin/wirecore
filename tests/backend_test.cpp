@@ -34,19 +34,19 @@
 #include <asio.hpp>
 #include <zmq.h>
 
-#include "BackendLib/backend_app.h"
-#include "BackendLib/backend_server.h"
-#include "BackendLib/backend_sessions.h"
-#include "BackendLib/backend_shard.h"
-#include "BackendLib/echo_service.h"
-#include "BackendLib/shard_service.h"
-#include "LinkLib/link_hub.h"
-#include "LinkLib/link_sender.h"
-#include "LogLib/server_log.h"
-#include "common/link/record.h"
-#include "common/lpn/sid.h"
+#include "wirecore/backend/backend_app.h"
+#include "wirecore/backend/backend_server.h"
+#include "wirecore/backend/backend_sessions.h"
+#include "wirecore/backend/backend_shard.h"
+#include "wirecore/echo/echo_service.h"
+#include "wirecore/backend/shard_service.h"
+#include "wirecore/link/link_hub.h"
+#include "wirecore/link/link_sender.h"
+#include "wirecore/logging/server_log.h"
+#include "wirecore/link/record.h"
+#include "wirecore/lpn/sid.h"
 #include "echo_config.pb.h"
-#include "tests/test_support.h"
+#include "wirecore/testing/test_support.h"
 
 #define CHECK(cond)                                                                                                    \
     do                                                                                                                 \
