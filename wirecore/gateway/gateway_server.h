@@ -56,10 +56,10 @@ struct gateway_options
 };
 
 // The gateway: the shards (one io_context and one thread each), the client acceptor, and the server link (one link
-// thread, one DEALER per backend). Design: docs/architecture.md, "GatewayLib".
+// thread, one DEALER per backend). Design: docs/architecture.md, "gateway".
 //
 // gateway: 샤드(각각 io_context 하나와 스레드 하나), 클라이언트 acceptor, 서버 link(link 스레드 하나, 뒷단마다
-// DEALER 하나). 설계: docs/architecture.md, "GatewayLib".
+// DEALER 하나). 설계: docs/architecture.md, "gateway".
 class gateway_server
 {
 public:

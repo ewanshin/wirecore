@@ -5,14 +5,14 @@
 // The link thread owns the ROUTER, the DEALERs and the inproc PULL. Each shard owns the PUSH of its link_sender.
 // The link thread watches connection notices and PING/PONG, tracks which peers are up, and passes received
 // batches to the link_handler.
-// Liveness rules: docs/architecture.md "LinkLib"; wire: docs/protocol.md section 17.
+// Liveness rules: docs/architecture.md "link"; wire: docs/protocol.md section 17.
 //
 // 프로세스 하나의 서버 link: ZeroMQ context, 그 소켓들, link 스레드 하나.
 // 뒷단은 ROUTER 하나를 bind하고(role router), gateway는 뒷단마다 DEALER 하나를 connect한다(role dealer).
 // ROUTER, DEALER, inproc PULL은 link 스레드가 가진다. link_sender의 PUSH는 각 샤드가 가진다.
 // link 스레드는 연결 알림과 PING/PONG을 보고, 어느 상대가 살아 있는지 추적하고, 받은 묶음을 link_handler에
 // 넘긴다.
-// 생존 규칙: docs/architecture.md "LinkLib". 와이어: docs/protocol.md 17절.
+// 생존 규칙: docs/architecture.md "link". 와이어: docs/protocol.md 17절.
 
 #include <chrono>
 #include <cstdint>

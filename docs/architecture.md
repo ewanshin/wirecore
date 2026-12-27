@@ -10,7 +10,7 @@ is in `docs/build.md`.
 
 - wirecore was imported from an earlier private project.
 - That project started from strandwire (https://github.com/ewanshin/strandwire). The client wire protocol
-  (`common/lpn/`), the logger (`LogLib`) and `wire_test` come from there.
+  (`wirecore/lpn/`), the logger (`wirecore/logging/`) and `wire_test` come from there.
 - strandwire is a reduced rewrite of zeliard/EasyGameServer (MIT). Its notice is in `NOTICE`.
 
 ## Overview
@@ -22,12 +22,16 @@ behind it, and the ZeroMQ link between them.
 - wirecore has no client and no application server. `EchoServer` is the example backend.
 - Log strings inside the sources are English.
 
-There are 12 projects (build targets). Other folders and files:
+- The library sources are in `wirecore/`. The include root is the repository root: `#include "wirecore/lpn/frame.h"`.
+- Every name is in namespace `wirecore`, with `lpn`, `link`, `logging`, `console`, `utf8`, `os_limits` and `testing`
+  nested in it. This document leaves out the `wirecore::` prefix.
 
-- `common/lpn/` - the client wire protocol implementation. Header-only, so no project of its own.
-  CMake: INTERFACE target `netsys_common`. VS: the `common\lpn` filter of `wire_test`.
-- The other headers in `common/`:
-  - `server_define.h` - constants unrelated to the wire (`LISTEN_PORT`, `INVALID_ID`).
+There are 13 projects (build targets with a vcxproj) and 3 header-only targets without one. Other folders and files:
+
+- `wirecore/lpn/` - the client wire protocol implementation. Header-only. VS: the `wirecore\lpn` filter of
+  `wire_test`.
+- The headers in `wirecore/common/`:
+  - `server_define.h` - a constant unrelated to the wire (`LISTEN_PORT`).
   - `utf8.h` - strict UTF-8 validation.
   - `error_text.h` - locale-independent English descriptions of `std::error_code`.
   - `console.h` - console UTF-8 I/O helpers (`utf8_args` for the two servers' argv) and the ESC key watcher.
@@ -35,8 +39,9 @@ There are 12 projects (build targets). Other folders and files:
   - `os_limits.h` - limits the OS puts on a server (the listen queue cap, open files). Used by `gateway_server`.
   - `acceptor_options.h` - `set_listen_options`, the socket option of a listening acceptor: `SO_EXCLUSIVEADDRUSE`
     on Windows, `SO_REUSEADDR` elsewhere. Used by `gateway_server`.
-  - Outside `third_party/` and `tests/`, C++ platform branches are only in `console.h`, `os_limits.h`,
-    `acceptor_options.h` and `LogLib/logger.cpp` (the spdlog options for Windows console output).
+  - Outside `third_party/`, `tests/` and `wirecore/testing/`, C++ platform branches are only in `console.h`,
+    `os_limits.h`, `acceptor_options.h` and `wirecore/logging/logger.cpp` (the spdlog options for Windows console
+    output).
 - `wirecore.sln`, `wirecore.props`, `wirecore.config.props` - the hand-maintained VS solution and its
   shared property sheets.
 - `tools/build_protobuf.ps1`, `tools/build_zmq.ps1` - install protobuf and libzmq for the VS solution into
@@ -46,31 +51,37 @@ There are 12 projects (build targets). Other folders and files:
   - `asio` - 1.38.2, headers in `third_party/asio/include/`.
   - `protobuf` - tag `v3.21.12`.
   - `spdlog` - tag `v1.17.0`, used header-only.
-  - `libzmq` - tag `v4.3.5`, static. CMake target `zmq`.
+  - `libzmq` - tag `v4.3.5`, static. wirecore's CMake target for it is `wirecore_zmq`.
 - `docs/protocol.md` - **the reference for the client protocol.**
 
 ## Projects
 
-One folder = one CMake target = one vcxproj, all with the same name. The exception is `tests/`.
+A folder `wirecore/<name>/` = the CMake target `wirecore_<name>` (alias `wirecore::<name>`) = the vcxproj
+`wirecore_<name>`. An executable's folder, target and vcxproj share one name. The exception is `tests/`. In "Depends
+on", a wirecore target is written by its folder name.
 
 | Project | Kind | Folder | Depends on | Summary |
 |---|---|---|---|---|
-| `LogLib` | static lib | `LogLib/` | spdlog | Wrapper around spdlog's asynchronous logger |
-| `LinkLib` | static lib | `LinkLib/` | common, LogLib, libzmq | Server link: link thread, connection notices, PING/PONG, peer liveness |
-| `ProtoLib` | static lib | `ProtoLib/` | protobuf | Server configuration schemas (`.proto`) and generated code |
-| `AppLib` | static lib | `AppLib/` | common, LogLib, LinkLib, ProtoLib | What server processes share: command line, environment file, stop signal |
-| `BackendLib` | static lib | `BackendLib/` | common, LogLib, LinkLib, ProtoLib, AppLib | What backends share: session table, shards, echo service, process lifecycle |
-| `GatewayLib` | static lib | `GatewayLib/` | common, LogLib, LinkLib, ProtoLib, AppLib | The gateway: client sessions, shards, tunnels, backend table, link handler, process lifecycle |
-| `GatewayServer` | executable | `GatewayServer/` | GatewayLib | The gateway process |
-| `EchoServer` | executable | `EchoServer/` | BackendLib | Backend that tests and measures the gateway: modes `echo`, `sink`, `multicast` |
-| `wire_test` | test | `tests/` | common (compiles `tests/wire_test.proto`) | Byte-level wire format test |
-| `link_test` | test | `tests/` | common, LinkLib | Server link test |
-| `backend_test` | test | `tests/` | common, BackendLib | Session table, shards, echo service and backend configuration test |
-| `gateway_test` | test | `tests/` | common, GatewayLib, BackendLib | Gateway normal and failure paths against scripted backends; gateway configuration; one run against the real backend code |
+| `wirecore_common` | header-only | `wirecore/common/` | asio | Console, UTF-8, error text, OS limits, acceptor options, server constant |
+| `wirecore_lpn` | header-only | `wirecore/lpn/` | common, protobuf | The client wire protocol |
+| `wirecore_logging` | static lib | `wirecore/logging/` | spdlog | Wrapper around spdlog's asynchronous logger |
+| `wirecore_link` | static lib | `wirecore/link/` | lpn, logging, libzmq | Server link: records, link thread, connection notices, PING/PONG, peer liveness |
+| `wirecore_proto` | static lib | `wirecore/proto/` | protobuf | Server configuration schemas (`.proto`) and generated code |
+| `wirecore_app` | static lib | `wirecore/app/` | lpn, logging, link, proto | What server processes share: command line, environment file, stop signal |
+| `wirecore_backend` | static lib | `wirecore/backend/` | lpn, logging, link, proto, app | What backends share: session table, shards, process lifecycle |
+| `wirecore_echo` | static lib | `wirecore/echo/` | backend, proto | The echo service, the example of a service |
+| `wirecore_gateway` | static lib | `wirecore/gateway/` | lpn, logging, link, app | The gateway: client sessions, shards, tunnels, backend table, link handler, process lifecycle |
+| `wirecore_testing` | header-only | `wirecore/testing/` | - | `test_support.h`, for test executables |
+| `GatewayServer` | executable | `GatewayServer/` | gateway | The gateway process |
+| `EchoServer` | executable | `EchoServer/` | echo | Backend that tests and measures the gateway: modes `echo`, `sink`, `multicast` |
+| `wire_test` | test | `tests/` | lpn, testing (compiles `tests/wire_test.proto`) | Byte-level wire format test |
+| `link_test` | test | `tests/` | link, testing | Server link test |
+| `backend_test` | test | `tests/` | backend, echo, testing | Session table, shards, echo service and backend configuration test |
+| `gateway_test` | test | `tests/` | gateway, backend, echo, testing | Gateway normal and failure paths against scripted backends; gateway configuration; one run against the real backend code |
 
-### LogLib
+### logging
 
-`nslog::logger`, a wrapper around spdlog's asynchronous logger.
+`logging::logger`, a wrapper around spdlog's asynchronous logger.
 
 - Pattern `[date time.ms][module][level][thread]message`, levels trace..fatal.
 - Arguments are streamed, no format string: `server_log.info("[", name, "] closed: ", why)`.
@@ -82,7 +93,8 @@ One folder = one CMake target = one vcxproj, all with the same name. The excepti
   The option macros are at the top of `logger.cpp`.
 
 Access goes through one singleton macro per module.
-Server code (`LinkLib` and the servers) uses `server_log` from `LogLib/server_log.h`: one logger per process.
+Server code (`wirecore_link` and the servers) uses `server_log` from `wirecore/logging/server_log.h`: one logger per
+process. The macro expands to `::wirecore::server_logger::instance()`, so it works in any namespace.
 An application may define its own macro the same way, for example a client's `client_log`.
 
 **Lifetime rules:**
@@ -92,9 +104,10 @@ An application may define its own macro the same way, for example a client's `cl
 - Logging before `start()` or after `stop()` is silently dropped.
 - Call `start`/`stop` only before worker threads start and after they are joined.
 
-### LinkLib
+### link
 
-`link_hub`, the server link of one process. Bytes: `docs/protocol.md` section 17.
+`link_hub`, the server link of one process. Bytes: `docs/protocol.md` section 17. The record layout (`record.h`) and
+the link constants (`wire.h`) are in the same folder, in namespace `link`.
 
 - One link thread per process. It owns the ROUTER, the DEALERs and the inproc PULL.
 - The hub makes the ZeroMQ context and every socket. Each shard owns the inproc PUSH of its `link_sender`.
@@ -127,7 +140,7 @@ Sending and receiving:
   - a batch whose generation is not the peer's current one: it was made for an earlier connection.
 - One wake reads at most 256 inproc batches (`READS_PER_WAKE`). After the reads, `link_coalescer` joins them per
   peer:
-  - in arrival order, up to `slink::MAX_BATCH_BYTES` per message;
+  - in arrival order, up to `link::MAX_BATCH_BYTES` per message;
   - a batch of `MAX_BATCH_BYTES` or more goes alone;
   - a lone batch goes in its own message without a copy. Several are copied into one new message.
 - A joined message is still one batch on the wire, `[u32 len][record]...`. The receiver cannot tell.
@@ -152,7 +165,7 @@ Liveness:
 - A peer is dead when:
   - nothing came from it for `dead_after` (every message counts);
   - a send to it is refused (`EAGAIN`, `EHOSTUNREACH`).
-- The queue to a peer holds at most `sndhwm` messages. A message is at most `slink::MAX_BATCH_BYTES` unless it holds
+- The queue to a peer holds at most `sndhwm` messages. A message is at most `link::MAX_BATCH_BYTES` unless it holds
   one larger record alone. So the bound is about 10000 × 256 KiB ≈ 2.5 GiB per peer by default; there is no byte
   limit besides.
 - A refused `send_now` returns false. `on_peer_down` follows when the current handler call returns.
@@ -166,7 +179,7 @@ Liveness:
     flood the log.
 - A dead gateway, at a router: `on_peer_down`. Nothing goes to it, PONG included. Its messages are dropped until
   its next connection notice. The gateway sees the silence and reconnects.
-- A malformed message (`docs/protocol.md` 17.4), including `slink::protocol_error` from `on_batch`, is logged
+- A malformed message (`docs/protocol.md` 17.4), including `link::protocol_error` from `on_batch`, is logged
   (error, with the peer and the size) and the rest of it dropped. The peer's state does not change.
 - Dropped with a log:
   - a batch from a peer that is not up (warn);
@@ -206,26 +219,28 @@ Stats line:
 - The counts are cumulative since the hub was constructed. A restart does not reset them.
 - `link_hub::stats()` returns them while the link thread is not running.
 
-### ProtoLib
+### proto
 
 Static library of the `.proto` files and the protoc-generated code.
 
 - Environment files of the servers: `echo_config.proto`, `gateway_config.proto`, and `base_config.proto` with the
   sections every server has (`log_config`, `link_config`). These never go on the wire.
+- Their protobuf package is `wirecore.config` (C++ `wirecore::config`). So a JSON parse error that names a type says
+  `wirecore.config.<message>`. The package does not change field names or JSON keys.
 - Client messages belong to the application, in its own proto library. `wire_test` compiles its test copy,
   `tests/wire_test.proto`, by itself.
 
-- Generated code is not committed. CMake puts it in `<build>/ProtoLib/gen`, VS in `build\vs\gen`.
+- Generated code is not committed. CMake puts it in `<build>/wirecore/proto/gen`, VS in `build\vs\gen`.
 - Consumers write `#include "base_config.pb.h"`.
 - For client messages, package and message names determine the msgid. **Renaming changes the wire contract.**
 - `.proto` conventions for client messages (`docs/protocol.md` section 8):
   - proto2, lower snake_case, suffixes `_req`/`_res`/`_noti`.
   - The first field of a response is `required int32 error_code_ = 1`.
   - Error codes come in ranges of 100 per domain (1-99 system, 100- auth, 200- lobby ...).
-- When adding a `.proto`, also update `NETSYS_PROTO_FILES` in `ProtoLib/CMakeLists.txt`,
-  `CustomBuild`/`ClCompile` in `ProtoLib.vcxproj`, and `.filters`.
+- When adding a `.proto`, also update `WIRECORE_PROTO_FILES` in `wirecore/proto/CMakeLists.txt`,
+  `CustomBuild`/`ClCompile` in `wirecore_proto.vcxproj`, and `.filters`.
 
-### AppLib
+### app
 
 What every server process shares.
 
@@ -234,7 +249,7 @@ What every server process shares.
 | `server_config.h` | `config_error`, `read_config_file` (protobuf JSON, unknown keys rejected), the command line (`--ip`, `--sid`, `--config`), the `log` and `link` sections of `base_config.proto`. Every problem is reported at once |
 | `stop_signal.h` | `stop_signal`: installs the SIGINT/SIGTERM handler and blocks until one comes |
 
-### BackendLib
+### backend
 
 What the backend servers share. A backend has no client connections, only records from gateways.
 
@@ -244,7 +259,6 @@ What the backend servers share. A backend has no client connections, only record
 | `shard_service.h` | `shard_service`, the application logic of one shard; `service_session`, `close_reason` |
 | `backend_shard.h` | `backend_shard`: one thread's `io_context`, its sessions, its service, its batch per gateway |
 | `backend_server.h` | `backend_server`: the shards, and the `link_handler` of the process's `link_hub` (role router) |
-| `echo_service.h` | `echo_service`, the `shard_service` of `EchoServer`; `echo_mode`; `read_echo_options` |
 | `backend_app.h` | `backend_app`, the process: command line, environment file, logger, shards, link ROUTER, signal wait |
 
 `backend_sessions`:
@@ -277,7 +291,7 @@ Link to shard (`backend_server`, on the link thread):
 - The link hub calls `on_tick` after the last `on_batch` of every wake, also in the wake that ends its loop. No
   record stays held while the link thread waits.
 - A record with a tunnel id of 32 or more is ignored (warn). FAILED, CLOSE and MULTICAST are ignored too (debug).
-- On `slink::protocol_error` the records before the bad one stay held and are posted at the next trigger.
+- On `link::protocol_error` the records before the bad one stay held and are posted at the next trigger.
 - `on_peer_up(sid, generation)` and `on_peer_down(sid)` are posted to every shard, behind that gateway's records
   already received. A shard handles a gateway's up before its first records.
 
@@ -305,7 +319,7 @@ Shard to gateway:
 
 - A shard keeps one batch per gateway. A record for a gateway that is not up is dropped (debug).
 - The batch goes at the shard's flush: one post behind the handlers already queued, like the gateway's `want_flush`.
-- It goes at once before a record that would pass `slink::MAX_BATCH_BYTES`. A larger record goes alone.
+- It goes at once before a record that would pass `link::MAX_BATCH_BYTES`. A larger record goes alone.
 - Each batch carries the generation from the shard's last `on_gateway_up`. The link thread drops a batch made for a
   connection that has ended.
 
@@ -341,7 +355,7 @@ Stop order:
 6. The `backend_server`, and with it every service, is destroyed.
 7. The logger stops last, so a service's destructor can still log.
 
-Stats lines (info), after the link hub's own (see "LinkLib"): one for the link thread, then one per shard.
+Stats lines (info), after the link hub's own (see "link"): one for the link thread, then one per shard.
 
 ```
 [backend] link stats records_in=R shard_posts=P
@@ -362,20 +376,20 @@ The counts are cumulative since construction.
 `records_in` and `shard_posts` include posts to shards that have already stopped.
 So at shutdown the link totals can exceed the shard sums.
 
-An executable gives it a function that reads its `<server>_config` file (with `read_config_file` of `AppLib`) and
+An executable gives it a function that reads its `<server>_config` file (with `read_config_file` of `wirecore_app`) and
 one that makes the `shard_service` of each shard from `(shard_index, backend_config)`.
 The first one puts what is wrong in its own keys into `backend_file::problems`, so it is reported with the rest.
 
-### EchoServer
+### echo
 
-A backend for testing and measuring the gateway.
-Usage: `EchoServer [--ip <address>] [--sid d.i.t.id] --config <file.json>`.
+The echo service (`wirecore/echo/`): the `shard_service` of `EchoServer`, and the example of a service. It is a target
+of its own, so `wirecore_backend` includes no echo header.
 
-- The command line is the identity of the instance: `--ip` (IPv4, default `0.0.0.0`), `--sid` (default
-  `0.0.11.1`), `--config`. Everything else is in the file; `EchoServer/echo_config.example.json` has every key.
-- The link ROUTER binds `tcp://<ip>:<bind_port>`.
-- `echo_service` does with each DATA what `mode` says. The other records are handled by the shards ("BackendLib").
-- Ctrl+C, SIGINT and SIGTERM stop it with exit code 0.
+| File | Holds |
+|---|---|
+| `echo_service.h` | `echo_service`; `echo_mode`; `echo_options`; `read_echo_options`; `read_shard_hash` |
+
+`echo_service` does with each DATA what `mode` says. The other records are handled by the shards ("backend").
 
 | `mode` | A DATA gets |
 |---|---|
@@ -392,6 +406,20 @@ Multicast groups:
 
 At stop each shard logs `echo: shard <i> data records received=<n>` (info): the DATA records that reached the service,
 in every mode. A measurement adds these lines up.
+
+`read_shard_hash` reads `shard_hash`, a key of `echo_config.proto` only. The loader of `EchoServer` puts its result in
+`backend_file::shard_hash`.
+
+### EchoServer
+
+A backend for testing and measuring the gateway.
+Usage: `EchoServer [--ip <address>] [--sid d.i.t.id] --config <file.json>`.
+
+- The command line is the identity of the instance: `--ip` (IPv4, default `0.0.0.0`), `--sid` (default
+  `0.0.11.1`), `--config`. Everything else is in the file; `EchoServer/echo_config.example.json` has every key.
+- The link ROUTER binds `tcp://<ip>:<bind_port>`.
+- What a DATA gets is set by `mode` ("echo").
+- Ctrl+C, SIGINT and SIGTERM stop it with exit code 0.
 
 | Key | Default | Range |
 |---|---|---|
@@ -414,7 +442,7 @@ heartbeat (every 3 seconds).
 It must exceed that heartbeat with a margin. `backend_app` warns at startup when it is under twice
 `lpn::HEARTBEAT_INTERVAL` (6000 ms).
 
-### GatewayLib
+### gateway
 
 The gateway as a library. Records: `docs/protocol.md` section 17.
 
@@ -459,7 +487,7 @@ Shard to backend:
 - A session appends records to its shard's batch for that backend (`gateway_shard::to_backend`).
 - At the shard's flush (the same post as the client writes) the shard calls `link_sender::send` once per backend
   that has records.
-- A batch goes at once before a record that would take it past `slink::MAX_BATCH_BYTES`.
+- A batch goes at once before a record that would take it past `link::MAX_BATCH_BYTES`.
 - Every batch carries the generation of the backend's connection from the last `on_backend_up` the shard handled.
 - On `on_backend_down` the shard drops the records still waiting for that backend. A batch it handed over before
   the down carries the old generation, so the link thread drops it when the backend is up again on a new connection.
@@ -467,14 +495,14 @@ Shard to backend:
 - So after the gateway closes or fails a tunnel, no record from before that point reaches a backend connection that
   did not see the close. No backend session believes a client is connected when the gateway has already closed its
   tunnel.
-- The backend shards stamp their batches to a gateway the same way ("BackendLib", "Shard to gateway").
+- The backend shards stamp their batches to a gateway the same way ("backend", "Shard to gateway").
 
 Backend to shard:
 
 - `gateway_link::on_batch` splits a batch by `ctx >> 24` and posts one batch per shard.
 - A MULTICAST becomes one MULTICAST per shard with that shard's ctxs. Its payload is copied once per shard.
 - The shard encodes one LPN DATA frame per MULTICAST; its recipients share the buffer.
-- On `slink::protocol_error` the records before the bad one are still posted.
+- On `link::protocol_error` the records before the bad one are still posted.
 
 Backend choice (`backend_table::pick`). Each shard has its own copy, read without a lock.
 
@@ -522,6 +550,8 @@ Tunnel table, one entry per tunnel: `closed`, `opening` (CONNECT record sent), `
 - In a MULTICAST each recipient is checked alone. The others still get it.
 - A closing session (EOF, error, timeout, send queue overflow, shutdown) sends a DISCONNECT record for every
   opening or open tunnel.
+- A backend session is one tunnel (`docs/protocol.md` 17.2). So what a service keeps in it, such as a login, ends when
+  the tunnel closes, and a reopened tunnel is a new session.
 - Kept from strandwire's `session`: the send queue limits, writev batching, the `ENOBUFS` retry, the watchdog,
   the heartbeat reply.
 
@@ -540,7 +570,7 @@ Tunnel table, one entry per tunnel: `closed`, `opening` (CONNECT record sent), `
   find no session.
 - `link.self` and `link.role` come from `sid` and dealer.
 
-Stats lines (info), one per shard, at step 4 of `stop`, before the link hub's own (see "LinkLib"):
+Stats lines (info), one per shard, at step 4 of `stop`, before the link hub's own (see "link"):
 
 ```
 [gateway] shard N stats reads=.. frames_in=.. writes=.. frames_out=..
@@ -595,7 +625,7 @@ on a port in use exits with code 2 on every OS.
 ### wire_test
 
 Unit test that runs without a server. **Its expected byte strings are the wire contract.**
-Run it first after touching `common/lpn/`. Change the expected values only when the wire is changed on purpose.
+Run it first after touching `wirecore/lpn/`. Change the expected values only when the wire is changed on purpose.
 No framework, just a `CHECK` macro (prints the location and exits with code 1 on failure).
 
 Checks:
@@ -631,7 +661,7 @@ Codec and libzmq:
 
 - The record examples of `docs/protocol.md` section 17.5, encoded byte for byte and decoded back. The controls
   without a body (CONNECT, DISCONNECT, FAILED, KEEPALIVE, CLOSE) are pinned too.
-- Malformed lengths throw `slink::protocol_error`. The records before the bad one are delivered first. A record with an unknown control (99, 32) is skipped and counted.
+- Malformed lengths throw `link::protocol_error`. The records before the bad one are delivered first. A record with an unknown control (99, 32) is skipped and counted.
 - A wrong control for `append_client`, or 0 or more than 65535 ctxs for `append_multicast`, throws
   `std::invalid_argument`.
 - The routing id of sid `0.0.2.1`. A 5-byte id is not a sid.
@@ -690,7 +720,7 @@ clean.
 | `test_shard_up_before_records` | A raw DEALER sends CONNECT and DATA in its first message after the connection notice: both answers arrive |
 | `test_backend_posts_once_per_wake` | No running hub: the test calls the handler. 4 shards, 3 `on_batch` calls of one wake, each with a CONNECT for the same 8 sessions, 2 on each shard: `shard_posts` does not grow before `on_tick`, then grows by 4. Each shard has `batches_in` 1 and `records_in` 6 |
 | `test_backend_deferred_posts_before_down` | No running hub. `on_batch` with CONNECT and DATA for one session, then `on_peer_down` without `on_tick`: the shard opens the session, handles the DATA, then closes it with `gateway_down` |
-| `test_backend_deferred_protocol_error` | No running hub. A batch of CONNECT and DATA with 3 bytes cut short after them: `on_batch` throws `slink::protocol_error` and posts nothing; `on_tick` posts the 2 records |
+| `test_backend_deferred_protocol_error` | No running hub. A batch of CONNECT and DATA with 3 bytes cut short after them: `on_batch` throws `link::protocol_error` and posts nothing; `on_tick` posts the 2 records |
 | `test_backend_deferred_two_gateways` | No running hub. 4 shards, `on_batch` from gateway A, then from gateway B, then `on_tick`: every session has the sid of the gateway its CONNECT came from, on the shard of its key |
 | `test_backend_deferred_interleaved_gateways` | No running hub. 4 shards, `on_batch` from A, B, A, B, each with records for all 4 shards; the second message of each gateway has DATA for the sessions of its first and new CONNECTs. Before `on_tick` nothing is posted, after it `shard_posts` grows by 8. Every DATA reaches `on_data`, every session has its gateway's sid, A's sessions open on each shard in A's order, and each shard has `batches_in` 2 |
 | `test_sessions_spread_over_shards` | 4 shards, 100 CONNECTs of one gateway and tunnel, ctx `offset + stride * i` for stride 1, 2 and 4 and every offset 1..stride, a new backend each: the `session_count` of the shards adds up to 100, on all 4 shards |
@@ -704,6 +734,7 @@ clean.
 | `test_multicast_group` | 1 shard, `group_size` 3: a DATA is one MULTICAST to the sender's group. A new session does not fill a place in an earlier group. Another tunnel gets its own record. A replaced session rejoins |
 | `test_multicast_two_gateways` | A group of 4 sessions of two gateways: one MULTICAST to each, its ctxs ascending |
 | `test_echo_config_mode` | `mode` and `group_size`: defaults and ranges. A wrong `mode` and a wrong `group_size` are reported together with a missing `bind_port` |
+| `test_read_shard_hash` | `read_shard_hash`: nothing for an absent key, `mixed` and `identity` accepted. A wrong value gives nothing and one problem |
 | `test_echo_config_shard_hash` | `shard_hash`: `mixed` by default, `identity` accepted. A wrong value is reported together with a missing `bind_port` |
 | `test_echo_mode_echo` (2 shards, over a real link) | CONNECT and DATA are answered. An unknown ctx gets DISCONNECT. A tunnel id of 32 and a CLOSE get nothing. One batch is answered in one batch, split past `MAX_BATCH_BYTES`. KEEPALIVE holds a session, silence ends it with DISCONNECT. A new gateway connection has no old sessions |
 | `test_backend_stats_counts` | 4 shards, `mode` echo, 8 sessions with CONNECT and 10 DATA each: 88 `records_in` at the link thread and over the shards, `batches_in` adds up to `shard_posts`, 88 `records_out`. The log holds the stats lines with those values |
@@ -764,7 +795,7 @@ A real `gateway_server` on `127.0.0.1` with `port` 0, scripted backends and raw 
 
 ## Design
 
-### Client wire protocol (`common/lpn/`)
+### Client wire protocol (`wirecore/lpn/`)
 
 The protocol is specified once, in `docs/protocol.md`: packet layout (section 3), the `type_` and heartbeat
 constants (4), tunnel packet behaviour (5), the server sid (6), msgid (7), the LOBBY messages with their
@@ -799,15 +830,17 @@ section only states what the code relies on.
 - Switching the console **input** code page to UTF-8 is not used: older conhost delivers Korean as NUL.
 - A new executable that handles human input or names uses the same helpers.
 
-Client wire constants live only in `common/lpn/wire.h` and the byte layout only in `common/lpn/frame.h`. How to
+Client wire constants live only in `wirecore/lpn/wire.h` and the byte layout only in `wirecore/lpn/frame.h`. How to
 change the wire or add a message is in "Change procedures" below.
 
-The server-to-server link wire follows the same rule: its constants live only in `common/link/wire.h` and its
-byte layout only in `common/link/record.h`, in namespace `slink` (`link` collides with the POSIX function). The
-layout is in `docs/protocol.md` section 17. Changing it needs the same change on every server, and new expected
-bytes in `link_test`.
+The server-to-server link wire follows the same rule: its constants live only in `wirecore/link/wire.h` and its
+byte layout only in `wirecore/link/record.h`, in namespace `wirecore::link`. The layout is in `docs/protocol.md`
+section 17. Changing it needs the same change on every server, and new expected bytes in `link_test`.
 
-### Files in `common/lpn/`
+Inside `namespace wirecore`, or under `using namespace wirecore`, the namespace `link` hides the POSIX function
+`::link`. Call the function as `::link(...)`.
+
+### Files in `wirecore/lpn/`
 
 | File | Responsibility |
 |---|---|
@@ -835,14 +868,14 @@ ctest --preset windows-debug -R wire_test --output-on-failure  # one
 .\build\vs\Debug\bin\wire_test.exe                             # run the VS build directly
 ```
 
-- Every test calls `test_support::init()` (`tests/test_support.h`) on the first line of `main()`.
+- Every test calls `wirecore::testing::init()` (`wirecore/testing/test_support.h`) on the first line of `main()`.
   A new test executable must do the same.
   - Turns off output buffering.
   - On Windows, CRT assertions, `abort` and access violations go to stderr **without a dialog**.
 - Investigate intermittent failures by running the executable dozens of times and counting failures
   (a PowerShell `for` loop collecting `$LASTEXITCODE`).
 - The automated tests do not cover concurrency or broadcast load. After changing a server's threading or send path,
-  verify with the load-test client of an application that uses wirecore (for example strandwire's `DummyClient`).
+  verify with the load-test client of an application that uses wirecore.
 
 ## Current state
 

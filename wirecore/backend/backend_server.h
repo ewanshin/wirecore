@@ -40,7 +40,7 @@ struct backend_link_stats
 // It is also the link_handler of the process's link_hub (role router). The link thread touches no session: it
 // splits each gateway batch by the shard of each session key (shard_index), holds the records until the end of the
 // wake and then posts one batch per gateway and shard, and posts every up and down of a gateway to every shard.
-// Design: docs/architecture.md, "BackendLib".
+// Design: docs/architecture.md, "backend".
 //
 //   construct -> init_instance(hub) -> start -> stop -> link_hub::stop -> log_stats
 //
@@ -52,7 +52,7 @@ struct backend_link_stats
 // 세션 키의 샤드(shard_index)별로 나누고, 레코드를 깬 것이 끝날 때까지 쥐고 있다가 gateway와 샤드마다 묶음 하나를
 // post한다.
 // gateway의 up과 down은 모든 샤드에 post한다.
-// 설계: docs/architecture.md, "BackendLib".
+// 설계: docs/architecture.md, "backend".
 //
 //   생성 -> init_instance(hub) -> start -> stop -> link_hub::stop -> log_stats
 //

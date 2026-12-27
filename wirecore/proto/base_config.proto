@@ -19,8 +19,8 @@ message log_config {
   optional bool console = 3; // write to the console; default true / 콘솔에 쓴다. 기본값 true
 }
 
-// The server link (docs/architecture.md, "LinkLib").
-// 서버 link (docs/architecture.md, "LinkLib").
+// The server link (docs/architecture.md, "link").
+// 서버 link (docs/architecture.md, "link").
 message link_config {
   optional int32 ping_interval_ms = 1; // PING period, default 1000 / PING 주기, 기본 1000
   // a silent peer is dead after this, default 5000; longer than ping_interval_ms

@@ -1,7 +1,7 @@
 #pragma once
 
 // The shard_service of EchoServer. Its mode says what happens to a DATA payload. The records themselves are handled
-// by backend_shard (docs/architecture.md, "BackendLib"):
+// by backend_shard (docs/architecture.md, "backend"):
 //
 //   CONNECT    -> the framework answers CONNECT; multicast puts the session into a group
 //   DATA       -> echo: answers DATA with the same payload
@@ -10,7 +10,7 @@
 //   KEEPALIVE, DISCONNECT, expiry -> the framework alone; multicast takes a closed session out of its group
 //
 // EchoServer의 shard_service. mode가 DATA 페이로드를 어떻게 할지 정한다. 레코드 자체는 backend_shard가 처리한다
-// (docs/architecture.md, "BackendLib"):
+// (docs/architecture.md, "backend"):
 //
 //   CONNECT    -> 프레임워크가 CONNECT로 답한다. multicast는 세션을 그룹에 넣는다
 //   DATA       -> echo: 같은 페이로드를 DATA로 답한다
@@ -62,10 +62,12 @@ echo_options read_echo_options(const wirecore::config::echo_config& c, std::vect
 std::optional<shard_hash> read_shard_hash(const wirecore::config::echo_config& c, std::vector<std::string>& problems);
 
 // One per shard. The destructor logs `echo: shard <i> data records received=<n>` (info): the DATA records that
-// reached on_data, in every mode. The measurement scripts add these lines up.
+// reached on_data, in every mode. A consumer's benchmark script adds these lines up, e.g. one that drives the gateway
+// with a dummy client.
 //
 // 샤드마다 하나. 소멸자가 `echo: shard <i> data records received=<n>`(info)을 로그한다. 모든 mode에서 on_data에 닿은
-// DATA 레코드 수다. 측정 스크립트가 이 줄들을 더한다.
+// DATA 레코드 수다. 사용처의 벤치마크 스크립트(예: 더미 클라이언트로 gateway에 부하를 거는 것)가 이 줄들을
+// 더한다.
 class echo_service : public shard_service
 {
 public:

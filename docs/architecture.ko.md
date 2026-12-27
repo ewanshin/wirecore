@@ -9,7 +9,7 @@
 
 - wirecore는 이전의 비공개 프로젝트에서 가져왔다.
 - 그 프로젝트는 strandwire(https://github.com/ewanshin/strandwire)에서 시작했다. 클라이언트 와이어 프로토콜
-  (`common/lpn/`), 로거(`LogLib`), `wire_test`는 거기서 왔다.
+  (`wirecore/lpn/`), 로거(`wirecore/logging/`), `wire_test`는 거기서 왔다.
 - strandwire는 zeliard/EasyGameServer(MIT)를 줄여 다시 쓴 것이다. 그 고지는 `NOTICE`에 있다.
 
 ## 개요
@@ -21,12 +21,15 @@ ZeroMQ link.
 - wirecore에는 클라이언트도 애플리케이션 서버도 없다. `EchoServer`가 예시 뒷단이다.
 - 소스 안의 로그 문자열은 영어다.
 
-프로젝트(빌드 타깃)는 12개다. 그 밖의 폴더와 파일:
+- 라이브러리 소스는 `wirecore/`에 있다. include 루트는 저장소 루트다: `#include "wirecore/lpn/frame.h"`.
+- 모든 이름은 namespace `wirecore`에 있고, 그 안에 `lpn`, `link`, `logging`, `console`, `utf8`, `os_limits`,
+  `testing`이 있다. 이 문서는 `wirecore::` 접두어를 생략한다.
 
-- `common/lpn/` - 클라이언트 와이어 프로토콜 구현. header-only라서 자기 프로젝트가 없다.
-  CMake: INTERFACE 타깃 `netsys_common`. VS: `wire_test`의 `common\lpn` 필터.
-- `common/`의 나머지 헤더:
-  - `server_define.h` - 와이어와 무관한 상수(`LISTEN_PORT`, `INVALID_ID`).
+프로젝트(vcxproj가 있는 빌드 타깃)는 13개이고, vcxproj가 없는 header-only 타깃이 3개다. 그 밖의 폴더와 파일:
+
+- `wirecore/lpn/` - 클라이언트 와이어 프로토콜 구현. header-only다. VS: `wire_test`의 `wirecore\lpn` 필터.
+- `wirecore/common/`의 헤더:
+  - `server_define.h` - 와이어와 무관한 상수(`LISTEN_PORT`).
   - `utf8.h` - 엄격한 UTF-8 검증.
   - `error_text.h` - 로케일과 무관한 `std::error_code`의 영어 설명.
   - `console.h` - 콘솔 UTF-8 입출력 헬퍼(두 서버의 argv를 위한 `utf8_args`)와 ESC 키 감시. `main.cpp` 파일에서만
@@ -34,8 +37,8 @@ ZeroMQ link.
   - `os_limits.h` - OS가 서버에 거는 한도(listen 큐 상한, 열린 파일 수). `gateway_server`가 쓴다.
   - `acceptor_options.h` - listen acceptor의 소켓 옵션을 켜는 `set_listen_options`. Windows에서는
     `SO_EXCLUSIVEADDRUSE`, 그 밖에서는 `SO_REUSEADDR`다. `gateway_server`가 쓴다.
-  - `third_party/`와 `tests/` 밖에서 C++ 플랫폼 분기는 `console.h`, `os_limits.h`, `acceptor_options.h`,
-    `LogLib/logger.cpp`(Windows 콘솔 출력을 위한 spdlog 옵션)에만 있다.
+  - `third_party/`, `tests/`, `wirecore/testing/` 밖에서 C++ 플랫폼 분기는 `console.h`, `os_limits.h`,
+    `acceptor_options.h`, `wirecore/logging/logger.cpp`(Windows 콘솔 출력을 위한 spdlog 옵션)에만 있다.
 - `wirecore.sln`, `wirecore.props`, `wirecore.config.props` - 손으로 관리하는 VS 솔루션과 공유 속성 시트.
 - `tools/build_protobuf.ps1`, `tools/build_zmq.ps1` - VS 솔루션용 protobuf와 libzmq를
   `third_party/_install/`에 설치한다.
@@ -44,31 +47,36 @@ ZeroMQ link.
   - `asio` - 1.38.2, 헤더는 `third_party/asio/include/`.
   - `protobuf` - 태그 `v3.21.12`.
   - `spdlog` - 태그 `v1.17.0`, header-only로 사용.
-  - `libzmq` - 태그 `v4.3.5`, 정적. CMake 타깃 `zmq`.
+  - `libzmq` - 태그 `v4.3.5`, 정적. 이것의 wirecore CMake 타깃은 `wirecore_zmq`다.
 - `docs/protocol.ko.md` - **클라이언트 프로토콜의 기준 문서.**
 
 ## 프로젝트
 
-폴더 하나 = CMake 타깃 하나 = vcxproj 하나이고 이름이 같다. 예외는 `tests/`다.
+폴더 `wirecore/<name>/` = CMake 타깃 `wirecore_<name>`(별칭 `wirecore::<name>`) = vcxproj `wirecore_<name>`.
+실행 파일은 폴더, 타깃, vcxproj의 이름이 같다. 예외는 `tests/`다. "의존" 열에서 wirecore 타깃은 폴더 이름으로 쓴다.
 
 | 프로젝트 | 종류 | 폴더 | 의존 | 요약 |
 |---|---|---|---|---|
-| `LogLib` | 정적 lib | `LogLib/` | spdlog | spdlog 비동기 로거의 래퍼 |
-| `LinkLib` | 정적 lib | `LinkLib/` | common, LogLib, libzmq | 서버 link: link 스레드, 연결 알림, PING/PONG, 상대 생존 |
-| `ProtoLib` | 정적 lib | `ProtoLib/` | protobuf | 서버 설정 스키마(`.proto`)와 생성 코드 |
-| `AppLib` | 정적 lib | `AppLib/` | common, LogLib, LinkLib, ProtoLib | 서버 프로세스가 공유하는 것: 명령줄, 환경 파일, 정지 시그널 |
-| `BackendLib` | 정적 lib | `BackendLib/` | common, LogLib, LinkLib, ProtoLib, AppLib | 뒷단이 공유하는 것: 세션 표, 샤드, echo 서비스, 프로세스 생명주기 |
-| `GatewayLib` | 정적 lib | `GatewayLib/` | common, LogLib, LinkLib, ProtoLib, AppLib | gateway: 클라이언트 세션, 샤드, 터널, 뒷단 표, link handler, 프로세스 생명주기 |
-| `GatewayServer` | 실행 파일 | `GatewayServer/` | GatewayLib | gateway 프로세스 |
-| `EchoServer` | 실행 파일 | `EchoServer/` | BackendLib | gateway를 시험하고 측정하는 뒷단: `echo`, `sink`, `multicast` mode |
-| `wire_test` | 테스트 | `tests/` | common (`tests/wire_test.proto`를 함께 컴파일) | 바이트 단위 와이어 형식 테스트 |
-| `link_test` | 테스트 | `tests/` | common, LinkLib | 서버 link 테스트 |
-| `backend_test` | 테스트 | `tests/` | common, BackendLib | 세션 표, 샤드, echo 서비스, 뒷단 설정 테스트 |
-| `gateway_test` | 테스트 | `tests/` | common, GatewayLib, BackendLib | 대본대로 움직이는 뒷단을 상대로 한 gateway 정상 경로와 장애 경로, gateway 설정, 실제 뒷단 코드를 상대로 한 실행 하나 |
+| `wirecore_common` | header-only | `wirecore/common/` | asio | 콘솔, UTF-8, 에러 텍스트, OS 한도, acceptor 옵션, 서버 상수 |
+| `wirecore_lpn` | header-only | `wirecore/lpn/` | common, protobuf | 클라이언트 와이어 프로토콜 |
+| `wirecore_logging` | 정적 lib | `wirecore/logging/` | spdlog | spdlog 비동기 로거의 래퍼 |
+| `wirecore_link` | 정적 lib | `wirecore/link/` | lpn, logging, libzmq | 서버 link: 레코드, link 스레드, 연결 알림, PING/PONG, 상대 생존 |
+| `wirecore_proto` | 정적 lib | `wirecore/proto/` | protobuf | 서버 설정 스키마(`.proto`)와 생성 코드 |
+| `wirecore_app` | 정적 lib | `wirecore/app/` | lpn, logging, link, proto | 서버 프로세스가 공유하는 것: 명령줄, 환경 파일, 정지 시그널 |
+| `wirecore_backend` | 정적 lib | `wirecore/backend/` | lpn, logging, link, proto, app | 뒷단이 공유하는 것: 세션 표, 샤드, 프로세스 생명주기 |
+| `wirecore_echo` | 정적 lib | `wirecore/echo/` | backend, proto | echo 서비스, 서비스의 예 |
+| `wirecore_gateway` | 정적 lib | `wirecore/gateway/` | lpn, logging, link, app | gateway: 클라이언트 세션, 샤드, 터널, 뒷단 표, link handler, 프로세스 생명주기 |
+| `wirecore_testing` | header-only | `wirecore/testing/` | - | 테스트 실행 파일용 `test_support.h` |
+| `GatewayServer` | 실행 파일 | `GatewayServer/` | gateway | gateway 프로세스 |
+| `EchoServer` | 실행 파일 | `EchoServer/` | echo | gateway를 시험하고 측정하는 뒷단: `echo`, `sink`, `multicast` mode |
+| `wire_test` | 테스트 | `tests/` | lpn, testing (`tests/wire_test.proto`를 함께 컴파일) | 바이트 단위 와이어 형식 테스트 |
+| `link_test` | 테스트 | `tests/` | link, testing | 서버 link 테스트 |
+| `backend_test` | 테스트 | `tests/` | backend, echo, testing | 세션 표, 샤드, echo 서비스, 뒷단 설정 테스트 |
+| `gateway_test` | 테스트 | `tests/` | gateway, backend, echo, testing | 대본대로 움직이는 뒷단을 상대로 한 gateway 정상 경로와 장애 경로, gateway 설정, 실제 뒷단 코드를 상대로 한 실행 하나 |
 
-### LogLib
+### logging
 
-spdlog 비동기 로거의 래퍼 `nslog::logger`.
+spdlog 비동기 로거의 래퍼 `logging::logger`.
 
 - 패턴 `[date time.ms][module][level][thread]message`, 레벨 trace..fatal.
 - 인자는 스트림으로 이어 붙인다. 형식 문자열이 없다: `server_log.info("[", name, "] closed: ", why)`.
@@ -80,7 +88,8 @@ spdlog 비동기 로거의 래퍼 `nslog::logger`.
   옵션 매크로는 `logger.cpp` 맨 위에 있다.
 
 접근은 모듈마다 싱글턴 매크로 하나로 한다.
-서버 코드(`LinkLib`와 서버들)는 `LogLib/server_log.h`의 `server_log`를 쓴다. 프로세스마다 로거 하나다.
+서버 코드(`wirecore_link`와 서버들)는 `wirecore/logging/server_log.h`의 `server_log`를 쓴다. 프로세스마다 로거 하나다.
+이 매크로는 `::wirecore::server_logger::instance()`로 펼쳐지므로 어느 namespace에서나 동작한다.
 애플리케이션은 같은 방식으로 자기 매크로를 둘 수 있다. 예: 클라이언트의 `client_log`.
 
 **수명 규칙:**
@@ -90,9 +99,10 @@ spdlog 비동기 로거의 래퍼 `nslog::logger`.
 - `start()` 전이나 `stop()` 뒤의 로그는 조용히 버려진다.
 - `start`/`stop`은 워커 스레드가 시작되기 전과 join된 뒤에만 부른다.
 
-### LinkLib
+### link
 
-프로세스 하나의 서버 link인 `link_hub`. 바이트: `docs/protocol.ko.md` 17절.
+프로세스 하나의 서버 link인 `link_hub`. 바이트: `docs/protocol.ko.md` 17절. 레코드 배치(`record.h`)와 link 상수
+(`wire.h`)는 같은 폴더에 있고 namespace `link`다.
 
 - 프로세스마다 link 스레드 하나. ROUTER, DEALER, inproc PULL을 가진다.
 - hub가 ZeroMQ context와 모든 소켓을 만든다. `link_sender`의 inproc PUSH는 각 샤드가 가진다.
@@ -125,7 +135,7 @@ spdlog 비동기 로거의 래퍼 `nslog::logger`.
   - generation이 상대의 지금 것이 아닌 묶음: 앞선 연결을 위해 만든 것이다.
 - 한 번 깰 때 inproc 묶음을 많아야 256개 읽는다(`READS_PER_WAKE`). 읽은 뒤 `link_coalescer`가 그것을 상대마다
   합친다:
-  - 도착 순서대로, 메시지 하나에 `slink::MAX_BATCH_BYTES`까지;
+  - 도착 순서대로, 메시지 하나에 `link::MAX_BATCH_BYTES`까지;
   - `MAX_BATCH_BYTES` 이상인 묶음은 혼자 간다;
   - 혼자인 묶음은 복사 없이 제 메시지로 간다. 여럿은 새 메시지 하나에 복사한다.
 - 합친 메시지도 와이어에서는 묶음 하나, `[u32 len][record]...`다. 받는 쪽은 구별할 수 없다.
@@ -151,7 +161,7 @@ spdlog 비동기 로거의 래퍼 `nslog::logger`.
   - `dead_after` 동안 아무것도 오지 않았다(모든 메시지가 센다);
   - 그 상대로의 송신이 거부되었다(`EAGAIN`, `EHOSTUNREACH`).
 - 상대로 가는 큐에는 많아야 `sndhwm`개 메시지가 있다. 메시지는 그보다 큰 레코드 하나만 싣지 않으면
-  `slink::MAX_BATCH_BYTES` 이하다. 그래서 상한은 기본값으로 상대마다 약 10000 × 256 KiB ≈ 2.5 GiB다. 그 밖의 바이트
+  `link::MAX_BATCH_BYTES` 이하다. 그래서 상한은 기본값으로 상대마다 약 10000 × 256 KiB ≈ 2.5 GiB다. 그 밖의 바이트
   한도는 없다.
 - 거부된 `send_now`는 false를 돌려준다. `on_peer_down`은 지금의 handler 호출이 돌아온 뒤에 온다.
 - 모든 `on_peer_down`은 `on_peer_up` 뒤에 오고, 첫 번째 뒤의 모든 `on_peer_up`은 앞선 것의 `on_peer_down` 뒤에
@@ -163,7 +173,7 @@ spdlog 비동기 로거의 래퍼 `nslog::logger`.
   - 처음 한 번은 info, 그 뒤의 재시도는 debug로 로그한다. 돌지 않는 뒷단이 로그를 넘치게 하지 않는다.
 - router에서 gateway가 죽으면: `on_peer_down`. PONG을 포함해 아무것도 보내지 않는다. 다음 연결 알림이 올
   때까지 그 메시지는 버려진다. gateway는 조용함을 보고 다시 연결한다.
-- 잘못된 메시지(`docs/protocol.ko.md` 17.4)는 `on_batch`의 `slink::protocol_error`를 포함해 로그를 남기고(error,
+- 잘못된 메시지(`docs/protocol.ko.md` 17.4)는 `on_batch`의 `link::protocol_error`를 포함해 로그를 남기고(error,
   상대와 크기) 나머지를 버린다. 상대의 상태는 바뀌지 않는다.
 - 로그를 남기고 버리는 것:
   - 살아 있지 않은 상대의 묶음(warn);
@@ -203,26 +213,28 @@ spdlog 비동기 로거의 래퍼 `nslog::logger`.
 - 수는 hub가 생성된 뒤로 누적한다. 다시 시작해도 초기화하지 않는다.
 - `link_hub::stats()`는 link 스레드가 돌지 않을 때 이것을 반환한다.
 
-### ProtoLib
+### proto
 
 `.proto` 파일과 protoc 생성 코드의 정적 라이브러리.
 
 - 서버의 환경 파일: `echo_config.proto`, `gateway_config.proto`, 그리고 모든 서버가 가지는 섹션(`log_config`,
   `link_config`)을 담은 `base_config.proto`. 이것들은 와이어에 실리지 않는다.
+- 이것들의 protobuf 패키지는 `wirecore.config`(C++ `wirecore::config`)다. 그래서 타입 이름을 대는 JSON 파싱 에러는
+  `wirecore.config.<message>`라고 한다. 패키지는 필드 이름과 JSON 키를 바꾸지 않는다.
 - 클라이언트 메시지는 애플리케이션의 것이고 그 자신의 proto 라이브러리에 있다. `wire_test`는 테스트용 사본
   `tests/wire_test.proto`를 스스로 컴파일한다.
 
-- 생성 코드는 커밋하지 않는다. CMake는 `<build>/ProtoLib/gen`, VS는 `build\vs\gen`에 둔다.
+- 생성 코드는 커밋하지 않는다. CMake는 `<build>/wirecore/proto/gen`, VS는 `build\vs\gen`에 둔다.
 - 사용하는 쪽은 `#include "base_config.pb.h"`라고 쓴다.
 - 클라이언트 메시지는 패키지와 메시지 이름이 msgid를 결정한다. **이름을 바꾸면 와이어 계약이 바뀐다.**
 - 클라이언트 메시지의 `.proto` 규약(`docs/protocol.ko.md` 8절):
   - proto2, 소문자 snake_case, 접미사 `_req`/`_res`/`_noti`.
   - 응답의 첫 필드는 `required int32 error_code_ = 1`.
   - 에러 코드는 도메인별로 100 단위 범위(1-99 시스템, 100- 인증, 200- 로비 ...).
-- `.proto`를 추가하면 `ProtoLib/CMakeLists.txt`의 `NETSYS_PROTO_FILES`, `ProtoLib.vcxproj`의
+- `.proto`를 추가하면 `wirecore/proto/CMakeLists.txt`의 `WIRECORE_PROTO_FILES`, `wirecore_proto.vcxproj`의
   `CustomBuild`/`ClCompile`, `.filters`도 고친다.
 
-### AppLib
+### app
 
 모든 서버 프로세스가 공유하는 것.
 
@@ -231,7 +243,7 @@ spdlog 비동기 로거의 래퍼 `nslog::logger`.
 | `server_config.h` | `config_error`, `read_config_file`(protobuf JSON, 모르는 키는 거부), 명령줄(`--ip`, `--sid`, `--config`), `base_config.proto`의 `log`와 `link` 섹션. 문제는 모두 한 번에 알린다 |
 | `stop_signal.h` | `stop_signal`: SIGINT/SIGTERM handler를 걸고 올 때까지 블로킹한다 |
 
-### BackendLib
+### backend
 
 뒷단 서버들이 공유하는 것. 뒷단에는 클라이언트 연결이 없고 gateway에서 오는 레코드만 있다.
 
@@ -241,7 +253,6 @@ spdlog 비동기 로거의 래퍼 `nslog::logger`.
 | `shard_service.h` | `shard_service`, 샤드 하나의 응용 로직. `service_session`, `close_reason` |
 | `backend_shard.h` | `backend_shard`: 스레드 하나의 `io_context`, 그 세션, 그 서비스, gateway마다의 묶음 |
 | `backend_server.h` | `backend_server`: 샤드들, 그리고 프로세스 `link_hub`(role router)의 `link_handler` |
-| `echo_service.h` | `echo_service`, `EchoServer`의 `shard_service`. `echo_mode`, `read_echo_options` |
 | `backend_app.h` | `backend_app`, 프로세스: 명령줄, 환경 파일, 로거, 샤드, link ROUTER, 시그널 대기 |
 
 `backend_sessions`:
@@ -274,7 +285,7 @@ link에서 샤드로(`backend_server`, link 스레드에서):
 - link hub는 깰 때마다 그 마지막 `on_batch` 뒤에 `on_tick`을 부른다. 루프를 끝내는 깸에서도 그렇다. link 스레드가
   기다리는 동안 쥔 레코드는 없다.
 - tunnel id가 32 이상인 레코드는 무시한다(warn). FAILED, CLOSE, MULTICAST도 무시한다(debug).
-- `slink::protocol_error`가 나면 잘못된 레코드 앞의 레코드는 쥔 채로 남아 다음 계기에 post한다.
+- `link::protocol_error`가 나면 잘못된 레코드 앞의 레코드는 쥔 채로 남아 다음 계기에 post한다.
 - `on_peer_up(sid, generation)`과 `on_peer_down(sid)`는 그 gateway에서 이미 받은 레코드 뒤에 모든 샤드로 post한다.
   샤드는 gateway의 up을 그 첫 레코드보다 먼저 처리한다.
 
@@ -302,7 +313,7 @@ link에서 샤드로(`backend_server`, link 스레드에서):
 
 - 샤드는 gateway마다 묶음 하나를 가진다. 살아 있지 않은 gateway로 가는 레코드는 버린다(debug).
 - 묶음은 샤드의 flush에 간다. gateway의 `want_flush`처럼 이미 쌓인 핸들러들 뒤에 post 하나.
-- `slink::MAX_BATCH_BYTES`를 넘기게 할 레코드 앞에서는 바로 간다. 그보다 큰 레코드는 혼자 간다.
+- `link::MAX_BATCH_BYTES`를 넘기게 할 레코드 앞에서는 바로 간다. 그보다 큰 레코드는 혼자 간다.
 - 모든 묶음은 샤드의 마지막 `on_gateway_up`에서 온 generation을 단다. 끝난 연결을 위해 만든 묶음은 link 스레드가
   버린다.
 
@@ -338,7 +349,7 @@ link에서 샤드로(`backend_server`, link 스레드에서):
 6. `backend_server`와 그와 함께 모든 서비스가 파괴된다.
 7. 로거가 마지막에 멈춘다. 그래서 서비스의 소멸자도 로그를 쓸 수 있다.
 
-통계 줄(info)은 link hub의 줄("LinkLib" 참고) 뒤에 나온다: link 스레드의 줄 하나, 이어서 샤드마다 하나.
+통계 줄(info)은 link hub의 줄("link" 참고) 뒤에 나온다: link 스레드의 줄 하나, 이어서 샤드마다 하나.
 
 ```
 [backend] link stats records_in=R shard_posts=P
@@ -359,20 +370,20 @@ link에서 샤드로(`backend_server`, link 스레드에서):
 `records_in`과 `shard_posts`에는 이미 멈춘 샤드로 post한 것도 들어간다.
 그래서 종료할 때는 link의 합계가 샤드 합보다 클 수 있다.
 
-실행 파일은 자기 `<server>_config` 파일을 읽는 함수(`AppLib`의 `read_config_file`을 쓴다)와 `(shard_index,
+실행 파일은 자기 `<server>_config` 파일을 읽는 함수(`wirecore_app`의 `read_config_file`을 쓴다)와 `(shard_index,
 backend_config)`에서 샤드마다의 `shard_service`를 만드는 함수를 준다.
 앞의 함수는 자기 키의 문제를 `backend_file::problems`에 담아, 나머지 문제와 함께 알려지게 한다.
 
-### EchoServer
+### echo
 
-gateway를 시험하고 측정하는 데 쓰는 뒷단.
-사용법: `EchoServer [--ip <address>] [--sid d.i.t.id] --config <file.json>`.
+echo 서비스(`wirecore/echo/`): `EchoServer`의 `shard_service`이자 서비스의 예다. 자기 타깃이므로
+`wirecore_backend`는 echo 헤더를 include하지 않는다.
 
-- 명령줄은 인스턴스의 정체다: `--ip`(IPv4, 기본 `0.0.0.0`), `--sid`(기본 `0.0.11.1`), `--config`. 나머지는 파일에
-  있다. `EchoServer/echo_config.example.json`에 모든 키가 있다.
-- link ROUTER는 `tcp://<ip>:<bind_port>`에 bind한다.
-- `echo_service`는 DATA마다 `mode`가 정한 일을 한다. 그 밖의 레코드는 샤드가 처리한다("BackendLib").
-- Ctrl+C, SIGINT, SIGTERM이 종료 코드 0으로 멈춘다.
+| 파일 | 담는 것 |
+|---|---|
+| `echo_service.h` | `echo_service`; `echo_mode`; `echo_options`; `read_echo_options`; `read_shard_hash` |
+
+`echo_service`는 DATA마다 `mode`가 정한 일을 한다. 그 밖의 레코드는 샤드가 처리한다("backend").
 
 | `mode` | DATA의 처리 |
 |---|---|
@@ -389,6 +400,20 @@ multicast 그룹:
 
 멈출 때 샤드마다 `echo: shard <i> data records received=<n>`(info)을 로그한다. 모든 mode에서 서비스에 닿은 DATA 레코드
 수다. 측정은 이 줄들을 더한다.
+
+`read_shard_hash`는 `echo_config.proto`에만 있는 키인 `shard_hash`를 읽는다. `EchoServer`의 loader가 그 결과를
+`backend_file::shard_hash`에 담는다.
+
+### EchoServer
+
+gateway를 시험하고 측정하는 데 쓰는 뒷단.
+사용법: `EchoServer [--ip <address>] [--sid d.i.t.id] --config <file.json>`.
+
+- 명령줄은 인스턴스의 정체다: `--ip`(IPv4, 기본 `0.0.0.0`), `--sid`(기본 `0.0.11.1`), `--config`. 나머지는 파일에
+  있다. `EchoServer/echo_config.example.json`에 모든 키가 있다.
+- link ROUTER는 `tcp://<ip>:<bind_port>`에 bind한다.
+- DATA의 처리는 `mode`가 정한다("echo").
+- Ctrl+C, SIGINT, SIGTERM이 종료 코드 0으로 멈춘다.
 
 | 키 | 기본값 | 범위 |
 |---|---|---|
@@ -411,7 +436,7 @@ multicast 그룹:
 그 하트비트보다 여유 있게 길어야 한다. `backend_app`은 `lpn::HEARTBEAT_INTERVAL`의 두 배(6000 ms)보다 짧으면
 시작할 때 경고한다.
 
-### GatewayLib
+### gateway
 
 라이브러리로서의 gateway. 레코드: `docs/protocol.ko.md` 17절.
 
@@ -456,21 +481,21 @@ ctx:
 - 세션은 자기 샤드의 그 뒷단 묶음에 레코드를 덧붙인다(`gateway_shard::to_backend`).
 - 샤드의 flush(클라이언트 쓰기와 같은 post)에서 샤드는 레코드가 있는 뒷단마다 `link_sender::send`를 한 번
   부른다.
-- `slink::MAX_BATCH_BYTES`를 넘기게 할 레코드 앞에서는 묶음을 바로 보낸다.
+- `link::MAX_BATCH_BYTES`를 넘기게 할 레코드 앞에서는 묶음을 바로 보낸다.
 - 모든 묶음은 샤드가 처리한 마지막 `on_backend_up`에서 온 그 뒷단 연결의 generation을 단다.
 - `on_backend_down`에서 샤드는 그 뒷단을 아직 기다리는 레코드를 버린다. down 전에 넘긴 묶음은 옛 generation을
   달고 있어서, 뒷단이 새 연결로 다시 살아나면 link 스레드가 버린다. 죽기 전에 만든 묶음은 뒷단의 다음 연결에
   닿지 않는다.
 - 그래서 gateway가 터널을 닫거나 실패시킨 뒤에는, 그 전의 레코드가 그 닫힘을 보지 못한 뒷단 연결에 닿지 않는다.
   gateway가 이미 터널을 닫았는데 클라이언트가 연결되어 있다고 믿는 뒷단 세션은 없다.
-- 뒷단 샤드도 gateway로 가는 묶음에 같은 식으로 generation을 단다("BackendLib", "샤드에서 gateway로").
+- 뒷단 샤드도 gateway로 가는 묶음에 같은 식으로 generation을 단다("backend", "샤드에서 gateway로").
 
 뒷단에서 샤드로:
 
 - `gateway_link::on_batch`는 묶음을 `ctx >> 24`로 나눠 샤드마다 묶음 하나를 post한다.
 - MULTICAST는 샤드마다 그 샤드의 ctx를 담은 MULTICAST 하나가 된다. 페이로드는 샤드마다 한 번 복사한다.
 - 샤드는 MULTICAST마다 LPN DATA 프레임 하나를 인코딩하고, 그 수신자들이 버퍼를 공유한다.
-- `slink::protocol_error`가 나도 잘못된 레코드 앞의 레코드는 post한다.
+- `link::protocol_error`가 나도 잘못된 레코드 앞의 레코드는 post한다.
 
 뒷단 고르기(`backend_table::pick`). 샤드마다 자기 사본을 가지고 락 없이 읽는다.
 
@@ -518,6 +543,8 @@ ctx:
 - MULTICAST는 수신자마다 따로 확인한다. 나머지는 그래도 받는다.
 - 닫히는 세션(EOF, 오류, timeout, 송신 큐 초과, 종료)은 열리는 중이거나 열린 모든 터널에 DISCONNECT 레코드를
   보낸다.
+- 뒷단 세션 하나는 터널 하나다(`docs/protocol.ko.md` 17.2). 그래서 서비스가 거기에 보관하는 것(로그인 등)은 터널이
+  닫히면 끝나고, 다시 연 터널은 새 세션이다.
 - strandwire의 `session`에서 그대로 둔 것: 송신 큐 한도, writev 묶음, `ENOBUFS` 재시도, 워치독, 하트비트 응답.
 
 `gateway_server`:
@@ -535,7 +562,7 @@ ctx:
   찾지 못한다.
 - `link.self`와 `link.role`은 `sid`와 dealer로 정한다.
 
-통계 줄(info)은 `stop`의 4단계에서 샤드마다 하나씩, link hub의 줄("LinkLib" 참고) 앞에 나온다.
+통계 줄(info)은 `stop`의 4단계에서 샤드마다 하나씩, link hub의 줄("link" 참고) 앞에 나온다.
 
 ```
 [gateway] shard N stats reads=.. frames_in=.. writes=.. frames_out=..
@@ -590,7 +617,7 @@ gateway는 listen 포트를 쥔 뒤, `start`에서만 뒷단에 연결한다. �
 ### wire_test
 
 서버 없이 도는 단위 테스트. **기대 바이트열이 곧 와이어 계약이다.**
-`common/lpn/`을 건드린 뒤 가장 먼저 돌린다. 기대값은 와이어를 의도적으로 바꿀 때만 고친다.
+`wirecore/lpn/`을 건드린 뒤 가장 먼저 돌린다. 기대값은 와이어를 의도적으로 바꿀 때만 고친다.
 프레임워크 없이 `CHECK` 매크로뿐이다(실패하면 위치를 출력하고 코드 1로 끝난다).
 
 확인 항목:
@@ -625,7 +652,7 @@ codec과 libzmq:
 
 - `docs/protocol.ko.md` 17.5절의 레코드 예제를 바이트 단위로 인코딩하고 다시 디코드한다. 본문이 없는
   control(CONNECT, DISCONNECT, FAILED, KEEPALIVE, CLOSE)도 고정한다.
-- 잘못된 길이는 `slink::protocol_error`를 던진다. 잘못된 레코드 앞의 레코드는 먼저 전달된다. control을 모르는 레코드(99, 32)는 건너뛰고 센다.
+- 잘못된 길이는 `link::protocol_error`를 던진다. 잘못된 레코드 앞의 레코드는 먼저 전달된다. control을 모르는 레코드(99, 32)는 건너뛰고 센다.
 - `append_client`에 틀린 control, `append_multicast`에 ctx 0개나 65535개 초과는 `std::invalid_argument`를 던진다.
 - sid `0.0.2.1`의 routing id. 5바이트 id는 sid가 아니다.
 - `classify_message`: 빈 메시지는 연결 알림, `00`은 PING, `01`은 PONG, 5바이트 이상은 묶음. `02`, `FF`, 2-4바이트는
@@ -683,7 +710,7 @@ codec과 libzmq:
 | `test_shard_up_before_records` | 직접 다루는 DEALER가 연결 알림 다음의 첫 메시지에 CONNECT와 DATA를 보낸다: 답 둘이 모두 도착한다 |
 | `test_backend_posts_once_per_wake` | 도는 hub 없이 테스트가 handler를 부른다. 샤드 4개, 한 번 깬 동안의 `on_batch` 3번, 각각 같은 세션 8개의 CONNECT를 담고 세션은 샤드마다 2개: `on_tick` 전에는 `shard_posts`가 늘지 않고, 그 뒤 4 는다. 샤드마다 `batches_in` 1, `records_in` 6 |
 | `test_backend_deferred_posts_before_down` | 도는 hub 없음. 세션 하나의 CONNECT와 DATA로 `on_batch`, 그다음 `on_tick` 없이 `on_peer_down`: 샤드는 세션을 열고, DATA를 처리하고, 그다음 `gateway_down`으로 닫는다 |
-| `test_backend_deferred_protocol_error` | 도는 hub 없음. CONNECT와 DATA 뒤에 잘린 3바이트가 붙은 묶음: `on_batch`는 `slink::protocol_error`를 던지고 아무것도 post하지 않는다. `on_tick`이 레코드 2개를 post한다 |
+| `test_backend_deferred_protocol_error` | 도는 hub 없음. CONNECT와 DATA 뒤에 잘린 3바이트가 붙은 묶음: `on_batch`는 `link::protocol_error`를 던지고 아무것도 post하지 않는다. `on_tick`이 레코드 2개를 post한다 |
 | `test_backend_deferred_two_gateways` | 도는 hub 없음. 샤드 4개, gateway A의 `on_batch`, 그다음 gateway B의 것, 그다음 `on_tick`: 모든 세션은 자기 CONNECT가 온 gateway의 sid를 달고 자기 키의 샤드에 있다 |
 | `test_backend_deferred_interleaved_gateways` | 도는 hub 없음. 샤드 4개, A, B, A, B 순서의 `on_batch`, 각각 샤드 4개 모두로 갈 레코드를 담는다. gateway마다 둘째 메시지는 첫 메시지의 세션에 DATA와 새 CONNECT를 담는다. `on_tick` 전에는 아무것도 post하지 않고, 그 뒤 `shard_posts`가 8 는다. 모든 DATA가 `on_data`에 닿고, 모든 세션은 자기 gateway의 sid를 달고, A의 세션은 샤드마다 A의 순서로 열리고, 샤드마다 `batches_in` 2 |
 | `test_sessions_spread_over_shards` | 샤드 4개, 한 gateway와 한 터널의 CONNECT 100개, ctx `offset + stride * i`, stride 1, 2, 4와 모든 offset 1..stride, 매번 새 뒷단: 샤드들의 `session_count` 합이 100이고, 샤드 4개 모두에 있다 |
@@ -697,6 +724,7 @@ codec과 libzmq:
 | `test_multicast_group` | 샤드 1개, `group_size` 3: DATA 하나는 보낸 쪽 그룹에 가는 MULTICAST 하나다. 새 세션은 앞선 그룹의 빈자리를 채우지 않는다. 다른 터널은 레코드를 따로 받는다. 바뀐(replaced) 세션은 다시 들어온다 |
 | `test_multicast_two_gateways` | 두 gateway의 세션 4개로 된 그룹: gateway마다 MULTICAST 하나, ctx는 오름차순 |
 | `test_echo_config_mode` | `mode`와 `group_size`: 기본값과 범위. 틀린 `mode`와 틀린 `group_size`는 없는 `bind_port`와 함께 알린다 |
+| `test_read_shard_hash` | `read_shard_hash`: 키가 없으면 아무것도 없고, `mixed`와 `identity`는 받는다. 틀린 값은 아무것도 없이 문제 하나를 낸다 |
 | `test_echo_config_shard_hash` | `shard_hash`: 기본은 `mixed`, `identity`는 받는다. 틀린 값은 없는 `bind_port`와 함께 알린다 |
 | `test_echo_mode_echo` (샤드 2개, 실제 link 위) | CONNECT와 DATA에 답한다. 모르는 ctx는 DISCONNECT를 받는다. tunnel id 32와 CLOSE에는 답이 없다. 한 묶음에는 한 묶음으로 답하고 `MAX_BATCH_BYTES`를 넘으면 나눈다. KEEPALIVE는 세션을 유지하고, 조용하면 DISCONNECT로 끝난다. gateway의 새 연결에는 예전 세션이 없다 |
 | `test_backend_stats_counts` | 샤드 4개, `mode` echo, 세션 8개가 각각 CONNECT와 DATA 10개: link 스레드와 샤드 합의 `records_in` 88, `batches_in`의 합이 `shard_posts`, `records_out` 88. 로그에 그 값의 통계 줄이 있다 |
@@ -757,7 +785,7 @@ codec과 libzmq:
 
 ## 설계
 
-### 클라이언트 와이어 프로토콜 (`common/lpn/`)
+### 클라이언트 와이어 프로토콜 (`wirecore/lpn/`)
 
 프로토콜은 `docs/protocol.ko.md` 한 곳에 정의되어 있다: 패킷 배치(3절), `type_`와 하트비트 상수(4), 터널 패킷
 동작(5), 서버 sid(6), msgid(7), 필드·서버 처리·msgid 값을 포함한 LOBBY 메시지(8), 에러 코드(9), 흐름(10), 바이트
@@ -788,14 +816,17 @@ codec과 libzmq:
 - 콘솔 **입력** 코드 페이지를 UTF-8로 바꾸는 방법은 쓰지 않는다. 오래된 conhost가 한국어를 NUL로 전달한다.
 - 사람 입력이나 이름을 다루는 새 실행 파일은 같은 헬퍼를 쓴다.
 
-클라이언트 와이어 상수는 `common/lpn/wire.h`에만, 바이트 배치는 `common/lpn/frame.h`에만 있다. 와이어를 바꾸거나
+클라이언트 와이어 상수는 `wirecore/lpn/wire.h`에만, 바이트 배치는 `wirecore/lpn/frame.h`에만 있다. 와이어를 바꾸거나
 메시지를 추가하는 법은 아래 "변경 절차"에 있다.
 
-서버 간 link 와이어도 같은 규칙을 따른다: 상수는 `common/link/wire.h`에만, 바이트 배치는 `common/link/record.h`에만
-두며, namespace는 `slink`다(`link`는 POSIX 함수와 충돌한다). 배치는 `docs/protocol.ko.md` 17절에 있다. 바꾸면
-모든 서버가 함께 바뀌어야 하고 `link_test`의 기대 바이트를 고친다.
+서버 간 link 와이어도 같은 규칙을 따른다: 상수는 `wirecore/link/wire.h`에만, 바이트 배치는 `wirecore/link/record.h`에만
+두며, namespace는 `wirecore::link`다. 배치는 `docs/protocol.ko.md` 17절에 있다. 바꾸면 모든 서버가 함께 바뀌어야 하고
+`link_test`의 기대 바이트를 고친다.
 
-### `common/lpn/`의 파일
+`namespace wirecore` 안이나 `using namespace wirecore` 아래에서는 namespace `link`가 POSIX 함수 `::link`를 가린다.
+그 함수는 `::link(...)`로 부른다.
+
+### `wirecore/lpn/`의 파일
 
 | 파일 | 책임 |
 |---|---|
@@ -823,14 +854,14 @@ ctest --preset windows-debug -R wire_test --output-on-failure  # one
 .\build\vs\Debug\bin\wire_test.exe                             # run the VS build directly
 ```
 
-- 모든 테스트는 `main()` 첫 줄에서 `test_support::init()`(`tests/test_support.h`)을 부른다.
+- 모든 테스트는 `main()` 첫 줄에서 `wirecore::testing::init()`(`wirecore/testing/test_support.h`)을 부른다.
   새 테스트 실행 파일도 같이 해야 한다.
   - 출력 버퍼링을 끈다.
   - Windows에서 CRT 단언, `abort`, 접근 위반이 **대화상자 없이** stderr로 간다.
 - 간헐적 실패는 실행 파일을 수십 번 돌리며 실패 횟수를 세어 조사한다
   (`$LASTEXITCODE`를 모으는 PowerShell `for` 루프).
 - 자동 테스트는 동시성이나 브로드캐스트 부하를 덮지 않는다. 서버의 스레딩이나 송신 경로를 바꾼 뒤에는 wirecore를
-  쓰는 애플리케이션의 부하 테스트 클라이언트(예: strandwire의 `DummyClient`)로 확인한다.
+  쓰는 애플리케이션의 부하 테스트 클라이언트로 확인한다.
 
 ## 현재 상태
 

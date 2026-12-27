@@ -3,12 +3,14 @@
 // Every constant of the server-to-server link wire lives in this file, and the byte layout lives in record.h.
 // Nothing else in the repository may know a link wire value or an offset.
 // Reference: docs/protocol.md section 17
-// The namespace is wirecore::link. A global `link` would collide with the POSIX function of that name.
+// The namespace is wirecore::link. A global `link` would collide with the POSIX function of that name. Inside
+// namespace wirecore, or under `using namespace wirecore`, the namespace hides POSIX ::link, so call it as ::link(...).
 //
 // 서버 간 link 와이어의 모든 상수는 이 파일에, 바이트 배치는 record.h에 있다.
 // 저장소의 다른 어느 곳도 link 와이어 값이나 오프셋을 알아서는 안 된다.
 // 참조: docs/protocol.md 17절
-// namespace는 wirecore::link다. 전역 `link`였다면 같은 이름의 POSIX 함수와 충돌한다.
+// namespace는 wirecore::link다. 전역 `link`였다면 같은 이름의 POSIX 함수와 충돌한다. namespace wirecore 안이나
+// `using namespace wirecore` 아래에서는 이 namespace가 POSIX ::link를 가리므로 ::link(...)로 부른다.
 
 #include <chrono>
 #include <cstddef>

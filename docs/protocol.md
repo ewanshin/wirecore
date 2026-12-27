@@ -5,15 +5,15 @@ English | [한국어](protocol.ko.md)
 The bytes exchanged between server and client over TCP, the design decisions behind them, and how to change them.
 Section 17 is the separate wire between servers.
 
-- Implementation: `common/lpn/`. Constants in `wire.h`, byte layout in `frame.h`.
+- Implementation: `wirecore/lpn/`. Constants in `wire.h`, byte layout in `frame.h`.
 - Example verification: `test_documented_examples` in `tests/wire_test.cpp`.
 - Sections 1-12 describe the structure; sections 13-16 record decisions and the change guide.
 - This is the client wire of strandwire (https://github.com/ewanshin/strandwire). "This server" and "the server" mean
   a server that speaks it.
 - The LOBBY messages of sections 8-10 belong to the application, not to wirecore. wirecore keeps a copy of them in
   `tests/wire_test.proto`, so that `wire_test` can check the examples of section 11.
-- The gateway (`GatewayLib`) differs from the behaviour below in two places: the first DATA opens a tunnel, and a
-  login ends with its tunnel (`docs/architecture.md`, "GatewayLib").
+- The gateway (`wirecore/gateway/`) differs from the behaviour below in two places: the first DATA opens a tunnel, and
+  a login ends with its tunnel (`docs/architecture.md`, "gateway").
 
 ## 1. Basic rules
 
@@ -138,8 +138,8 @@ Other rules:
 
 - A client that receives SHIFT only updates its table and uses the new sid in later DATA.
 - If a DATA sid differs from the bound value, the server logs it and routes by the bound value. The tunnel table is the source of truth.
-- The gateway (`GatewayLib`) differs in places. For example, the first DATA on a closed tunnel opens it instead of
-  getting FAILED. See `docs/architecture.md`, "GatewayLib".
+- The gateway (`wirecore/gateway/`) differs in places. For example, the first DATA on a closed tunnel opens it instead of
+  getting FAILED. See `docs/architecture.md`, "gateway".
 
 ## 6. Server sid (64 bits)
 
@@ -431,7 +431,7 @@ FAILED in reply to a REGION anycast CONNECT, 14 bytes. `type_` = 4, `param_` = 1
 | `param_` | Tunnel id for tunnel packets, sub-command for heartbeats | The tunnel is readable in a dump (`0B` = LOBBY) |
 | Tunnels | One logical channel per service type. A tunnel table per connection | Splitting the gateway into its own process does not change the client protocol |
 | sid | 4 × 16 bits. `id` = 0 is anycast | The client only needs the server type. The server picks the instance. `idc` is kept for regional (IDC) separation |
-| `server_sid` on DATA | Carried on every tunnel packet | It is the key the gateway uses to choose among several backend servers (`docs/architecture.md`, "GatewayLib") |
+| `server_sid` on DATA | Carried on every tunnel packet | It is the key the gateway uses to choose among several backend servers (`docs/architecture.md`, "gateway") |
 | msgid | FNV-1a 32-bit of the message name | No hand-maintained id table. Renaming a message shows up immediately as "unknown msgid" |
 | Body | protobuf proto2, full runtime | Schema evolution and cross-language support. `DebugString()` and reflection make diagnostics easy |
 
@@ -445,7 +445,7 @@ Rules kept in the implementation, independent of the wire format.
 | Missing bytes raise an exception and close the connection | A truncated field is never read as garbage |
 | Unknown `type_` and unknown msgid are logged and ignored; the connection stays up | Extension point for new types and messages |
 | DATA on a closed tunnel is answered with FAILED | The client can reopen the tunnel instead of being dropped silently |
-| One copy of the wire code, in `common/lpn/` | Server, clients and tests share it |
+| One copy of the wire code, in `wirecore/lpn/` | Server, clients and tests share it |
 | Constants only in `wire.h`, layout only in `frame.h` | A wire change touches exactly two files |
 
 ## 15. Change guide
@@ -487,7 +487,7 @@ W2 (duplicate length field) was removed; only its number remains.
 ### 15.3 Change procedure
 
 1. Pick the item in 15.1 and check "change together".
-2. Edit `wire.h` or `frame.h`. If another file needs changing, wire knowledge has leaked; move it into `common/lpn/` first.
+2. Edit `wire.h` or `frame.h`. If another file needs changing, wire knowledge has leaked; move it into `wirecore/lpn/` first.
 3. Confirm that `wire_test` fails, then update its expected bytes.
 4. Update the tables and section 11 examples in this document, and the wire protocol section of `docs/architecture.md`.
 5. Apply the same change to any non-C++ client.
@@ -499,22 +499,22 @@ W2 (duplicate length field) was removed; only its number remains.
 | P1 | Obtaining it | git submodule `third_party/protobuf`, tag `v3.21.12` (same commit as `v21.12`) | Same approach as asio. Offline builds work |
 | P2 | Version | 3.21.x | The last series without the Abseil dependency. 22+ must build Abseil too and adds dozens of link targets, which does not fit a hand-maintained VS solution. Full proto2 support. Being an end-of-life series is accepted |
 | P3 | Runtime | full (`libprotobuf`) | `DebugString()` and reflection make packet logs and test diagnostics easy. Size is not an issue for a server and desktop clients. lite shares the wire format, so a mobile C++ client could use lite later |
-| P4 | Message scope | Server configuration only (`ProtoLib/*.proto`). Client messages belong to the application; `tests/wire_test.proto` is a test copy | The gateway forwards client payloads without reading them |
+| P4 | Message scope | Server configuration only (`wirecore/proto/*.proto`). Client messages belong to the application; `tests/wire_test.proto` is a test copy | The gateway forwards client payloads without reading them |
 | P5 | Default server sid | `0.0.11.1` (domain 0, idc 0, type LOBBY, id 1). Changeable with `--sid` | Anycast CONNECTs are accepted with this value |
 
 ## 17. Server link
 
 The bytes between the gateway and a backend over ZeroMQ. This is not the client wire of sections 1-16.
 
-- Constants in `common/link/wire.h`, byte layout in `common/link/record.h`, namespace `slink`.
+- Constants in `wirecore/link/wire.h`, byte layout in `wirecore/link/record.h`, namespace `wirecore::link`.
 - Example verification: `test_record_bytes` and `test_classify_message` in `tests/link_test.cpp`.
 - The ZeroMQ arrangement, peer liveness, flow control and their implementation, `link_hub`, are in
-  `docs/architecture.md`, "LinkLib".
+  `docs/architecture.md`, "link".
 
 ### 17.1 Message kinds
 
 One ZeroMQ message (one frame; on the ROUTER side it follows the routing id frame) is known by its length
-(`slink::classify_message`):
+(`link::classify_message`):
 
 | Message | Bytes | Meaning |
 |---|---|---|
@@ -525,7 +525,7 @@ One ZeroMQ message (one frame; on the ROUTER side it follows the routing id fram
 
 - A connection notice means a new peer: the receiver drops all state of that peer.
 - Any message refreshes the sender's liveness. 5 seconds of silence (`PEER_DEAD_AFTER`) means dead.
-- `PING_BYTE`, `PONG_BYTE` and `MIN_BATCH_MESSAGE_SIZE` (5) are in `common/link/wire.h`.
+- `PING_BYTE`, `PONG_BYTE` and `MIN_BATCH_MESSAGE_SIZE` (5) are in `wirecore/link/wire.h`.
 
 A batch is a sequence of records:
 

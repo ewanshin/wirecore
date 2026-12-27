@@ -13,19 +13,24 @@ standalone asio와 ZeroMQ 위의 공유 C++20 서버 코드. TCP gateway가 클�
 
 계층마다 관심사 하나다. 지금 그것을 담은 타깃은 오른쪽에 있다.
 
-| 계층 | 무엇인가 | 타깃 |
+| 계층 | 무엇인가 | 폴더 |
 |---|---|---|
-| L0 | 클라이언트 와이어, 서버 link 레코드 codec, 콘솔과 UTF-8 헬퍼, 로거 | `common/lpn`, `common/link`, `common/*.h`, `LogLib` |
-| L1 | 전송: 클라이언트 accept, 샤드 런타임, 클라이언트 세션 I/O | `GatewayLib` 안(`gateway_server`, `gateway_shard`, `gateway_session`) |
-| L2 | 프로세스 생명주기와 설정: 명령줄, 환경 파일, 정지 시그널, 설정 스키마 | `AppLib`, `ProtoLib` |
-| L3 | ZeroMQ 서버 link와 뒷단 샤드 | `LinkLib`, `BackendLib` |
-| Gateway | 터널, 뒷단 표, link handler, gateway 프로세스 | `GatewayLib`, `GatewayServer` |
+| L0 | 클라이언트 와이어, 서버 link 레코드 codec, 콘솔과 UTF-8 헬퍼, 로거 | `wirecore/lpn/`, `wirecore/link/`(`wire.h`, `record.h`), `wirecore/common/`, `wirecore/logging/` |
+| L1 | 전송: 클라이언트 accept, 샤드 런타임, 클라이언트 세션 I/O | `wirecore/gateway/` 안(`gateway_server`, `gateway_shard`, `gateway_session`) |
+| L2 | 프로세스 생명주기와 설정: 명령줄, 환경 파일, 정지 시그널, 설정 스키마 | `wirecore/app/`, `wirecore/proto/` |
+| L3 | ZeroMQ 서버 link와 뒷단 샤드 | `wirecore/link/`, `wirecore/backend/` |
+| Gateway | 터널, 뒷단 표, link handler, gateway 프로세스 | `wirecore/gateway/`, `GatewayServer/` |
+
+- 폴더 `wirecore/<name>/`은 타깃 `wirecore_<name>`이고 별칭은 `wirecore::<name>`이다.
+- `wirecore_app`(L2)은 `link` 설정 때문에 `wirecore_link`(L3)를 쓴다.
+- 헤더는 저장소 루트 기준으로 include한다(`"wirecore/lpn/frame.h"`). 모든 이름은 namespace `wirecore`에 있다.
 
 예시와 테스트:
 
 | 이름 | 무엇인가 |
 |---|---|
 | `EchoServer` | gateway를 시험하고 측정하는 뒷단: `echo`, `sink`, `multicast` mode |
+| `wirecore/echo/` | `EchoServer`의 서비스이자 서비스의 예 |
 | `wire_test` | 클라이언트 와이어의 바이트 단위 테스트 |
 | `link_test` | 서버 link 테스트(레코드 바이트, libzmq, 실제 소켓 사이의 `link_hub`) |
 | `backend_test` | 세션 표, 샤드, echo 서비스, 뒷단 설정 테스트 |
@@ -56,9 +61,9 @@ CMake와 Visual Studio의 자세한 내용: `docs/build.ko.md`, "wirecore를 서
 
 | 문서 | 내용 |
 |---|---|
-| `docs/architecture.md` | 출처, 프로젝트, 클라이언트 와이어 요약, 테스트, 변경 절차 |
-| `docs/build.md` | OS별 빌드(CMake, Visual Studio 솔루션, protobuf, libzmq), 서버 실행, 서브모듈로 쓰기 |
-| `docs/protocol.md` | 클라이언트 프로토콜과 서버 link: 바이트 배치, 메시지, 예시, 설계 결정, 변경 가이드 |
+| `docs/architecture.ko.md` | 출처, 프로젝트, 클라이언트 와이어 요약, 테스트, 변경 절차 |
+| `docs/build.ko.md` | OS별 빌드(CMake, Visual Studio 솔루션, protobuf, libzmq), 서버 실행, 서브모듈로 쓰기 |
+| `docs/protocol.ko.md` | 클라이언트 프로토콜과 서버 link: 바이트 배치, 메시지, 예시, 설계 결정, 변경 가이드 |
 
 모든 문서 옆에는 한국어판(`*.ko.md`)이 있다. 코드 주석은 영어 뒤에 한국어가 따른다.
 

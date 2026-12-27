@@ -5,15 +5,15 @@
 서버와 클라이언트가 TCP로 주고받는 바이트, 그 뒤의 설계 결정, 그리고 바꾸는 방법.
 17절은 별도의 서버 간 와이어다.
 
-- 구현: `common/lpn/`. 상수는 `wire.h`, 바이트 배치는 `frame.h`.
+- 구현: `wirecore/lpn/`. 상수는 `wire.h`, 바이트 배치는 `frame.h`.
 - 예제 검증: `tests/wire_test.cpp`의 `test_documented_examples`.
 - 1-12절은 구조를 설명한다. 13-16절은 결정과 변경 가이드를 기록한다.
 - 이것은 strandwire(https://github.com/ewanshin/strandwire)의 클라이언트 와이어다. "이 서버"와 "서버"는 이
   와이어를 쓰는 서버를 뜻한다.
 - 8-10절의 LOBBY 메시지는 wirecore가 아니라 애플리케이션의 것이다. wirecore는 `wire_test`가 11절의 예제를 검사할
   수 있도록 그 사본을 `tests/wire_test.proto`에 둔다.
-- gateway(`GatewayLib`)는 아래 동작과 두 가지가 다르다: 첫 DATA가 터널을 열고, 로그인은 터널과 함께 끝난다
-  (`docs/architecture.ko.md`의 "GatewayLib").
+- gateway(`wirecore/gateway/`)는 아래 동작과 두 가지가 다르다: 첫 DATA가 터널을 열고, 로그인은 터널과 함께 끝난다
+  (`docs/architecture.ko.md`의 "gateway").
 
 ## 1. 기본 규칙
 
@@ -138,8 +138,8 @@ CONNECT는 다음 두 조건이 모두 맞을 때 수락한다:
 
 - SHIFT를 받은 클라이언트는 테이블만 갱신하고 이후 DATA에 새 sid를 쓴다.
 - DATA의 sid가 바인딩된 값과 다르면 서버는 로그를 남기고 바인딩된 값으로 라우팅한다. 터널 테이블이 기준이다.
-- gateway(`GatewayLib`)는 몇 곳에서 다르다. 예를 들어 닫힌 터널의 첫 DATA는 FAILED가 아니라 터널을 연다.
-  `docs/architecture.ko.md`의 "GatewayLib"에 있다.
+- gateway(`wirecore/gateway/`)는 몇 곳에서 다르다. 예를 들어 닫힌 터널의 첫 DATA는 FAILED가 아니라 터널을 연다.
+  `docs/architecture.ko.md`의 "gateway"에 있다.
 
 ## 6. 서버 sid (64비트)
 
@@ -431,7 +431,7 @@ REGION anycast CONNECT에 대한 FAILED 응답, 14바이트. `type_` = 4, `param
 | `param_` | 터널 패킷은 터널 id, 하트비트는 하위 명령 | 덤프에서 터널을 읽을 수 있다 (`0B` = LOBBY) |
 | 터널 | 서비스 타입마다 논리 채널 하나. 연결마다 터널 테이블 | 게이트웨이를 별도 프로세스로 분리해도 클라이언트 프로토콜은 바뀌지 않는다 |
 | sid | 4 × 16비트. `id` = 0은 anycast | 클라이언트는 서버 타입만 알면 된다. 인스턴스는 서버가 고른다. `idc`는 지역(IDC) 분리를 위해 남겨 둔다 |
-| DATA의 `server_sid` | 모든 터널 패킷에 싣는다 | 게이트웨이가 여러 백엔드 서버 중 하나를 고르는 키다 (`docs/architecture.ko.md`의 "GatewayLib") |
+| DATA의 `server_sid` | 모든 터널 패킷에 싣는다 | 게이트웨이가 여러 백엔드 서버 중 하나를 고르는 키다 (`docs/architecture.ko.md`의 "gateway") |
 | msgid | 메시지 이름의 FNV-1a 32-bit | 손으로 관리하는 id 테이블이 없다. 메시지 이름을 바꾸면 바로 "unknown msgid"로 드러난다 |
 | 본문 | protobuf proto2, full 런타임 | 스키마 진화와 다국어 지원. `DebugString()`과 리플렉션으로 진단이 쉽다 |
 
@@ -445,7 +445,7 @@ REGION anycast CONNECT에 대한 FAILED 응답, 14바이트. `type_` = 4, `param
 | 바이트가 모자라면 예외를 던지고 연결을 닫는다 | 잘린 필드를 쓰레기 값으로 읽는 일은 없다 |
 | 알 수 없는 `type_`과 알 수 없는 msgid는 로그만 남기고 무시한다. 연결은 유지된다 | 새 타입과 메시지를 위한 확장 지점 |
 | 닫힌 터널로 온 DATA에는 FAILED로 응답한다 | 클라이언트가 조용히 끊기는 대신 터널을 다시 열 수 있다 |
-| 와이어 코드는 `common/lpn/`에 한 벌만 둔다 | 서버, 클라이언트, 테스트가 공유한다 |
+| 와이어 코드는 `wirecore/lpn/`에 한 벌만 둔다 | 서버, 클라이언트, 테스트가 공유한다 |
 | 상수는 `wire.h`에만, 배치는 `frame.h`에만 | 와이어 변경은 정확히 두 파일만 건드린다 |
 
 ## 15. 변경 가이드
@@ -487,9 +487,9 @@ W2(중복 길이 필드)는 제거되었다. 번호만 남아 있다.
 ### 15.3 변경 절차
 
 1. 15.1에서 항목을 고르고 "함께 바꿀 것"을 확인한다.
-2. `wire.h` 또는 `frame.h`를 고친다. 다른 파일도 고쳐야 한다면 와이어 지식이 새어 나간 것이다. 먼저 `common/lpn/`으로 옮긴다.
+2. `wire.h` 또는 `frame.h`를 고친다. 다른 파일도 고쳐야 한다면 와이어 지식이 새어 나간 것이다. 먼저 `wirecore/lpn/`으로 옮긴다.
 3. `wire_test`가 실패하는 것을 확인한 뒤 기대 바이트를 갱신한다.
-4. 이 문서의 표와 11절 예제, 그리고 `docs/architecture.md`의 와이어 프로토콜 절을 갱신한다.
+4. 이 문서의 표와 11절 예제, 그리고 `docs/architecture.ko.md`의 와이어 프로토콜 절을 갱신한다.
 5. C++가 아닌 클라이언트에도 같은 변경을 적용한다.
 
 ## 16. protobuf 선택
@@ -499,21 +499,21 @@ W2(중복 길이 필드)는 제거되었다. 번호만 남아 있다.
 | P1 | 가져오기 | git submodule `third_party/protobuf`, 태그 `v3.21.12` (`v21.12`와 같은 커밋) | asio와 같은 방식. 오프라인 빌드가 된다 |
 | P2 | 버전 | 3.21.x | Abseil 의존이 없는 마지막 시리즈. 22+는 Abseil도 빌드해야 하고 링크 대상이 수십 개 늘어나 손으로 관리하는 VS 솔루션에 맞지 않는다. proto2 완전 지원. 지원이 끝난 시리즈라는 점은 감수한다 |
 | P3 | 런타임 | full (`libprotobuf`) | `DebugString()`과 리플렉션으로 패킷 로그와 테스트 진단이 쉽다. 서버와 데스크톱 클라이언트에는 크기가 문제가 아니다. lite는 와이어 형식이 같으므로 모바일 C++ 클라이언트는 나중에 lite를 쓸 수 있다 |
-| P4 | 메시지 범위 | 서버 설정만 (`ProtoLib/*.proto`). 클라이언트 메시지는 애플리케이션의 것이고 `tests/wire_test.proto`는 테스트용 사본이다 | gateway는 클라이언트 payload를 읽지 않고 전달한다 |
+| P4 | 메시지 범위 | 서버 설정만 (`wirecore/proto/*.proto`). 클라이언트 메시지는 애플리케이션의 것이고 `tests/wire_test.proto`는 테스트용 사본이다 | gateway는 클라이언트 payload를 읽지 않고 전달한다 |
 | P5 | 서버 sid 기본값 | `0.0.11.1` (domain 0, idc 0, type LOBBY, id 1). `--sid`로 바꿀 수 있다 | anycast CONNECT는 이 값으로 수락한다 |
 
 ## 17. 서버 link
 
 gateway와 백엔드가 ZeroMQ로 주고받는 바이트. 1-16절의 클라이언트 와이어와는 다르다.
 
-- 상수는 `common/link/wire.h`, 바이트 배치는 `common/link/record.h`, namespace는 `slink`.
+- 상수는 `wirecore/link/wire.h`, 바이트 배치는 `wirecore/link/record.h`, namespace는 `wirecore::link`.
 - 예제 검증: `tests/link_test.cpp`의 `test_record_bytes`와 `test_classify_message`.
-- ZeroMQ 구성, 상대의 생존 판정, 흐름 제어와 그 구현인 `link_hub`는 `docs/architecture.ko.md`의 "LinkLib"에 있다.
+- ZeroMQ 구성, 상대의 생존 판정, 흐름 제어와 그 구현인 `link_hub`는 `docs/architecture.ko.md`의 "link"에 있다.
 
 ### 17.1 메시지 종류
 
 ZeroMQ 메시지 하나(프레임 하나. ROUTER 쪽에서는 routing id 프레임 뒤에 온다)는 길이로 구분한다
-(`slink::classify_message`):
+(`link::classify_message`):
 
 | 메시지 | 바이트 | 뜻 |
 |---|---|---|
@@ -524,7 +524,7 @@ ZeroMQ 메시지 하나(프레임 하나. ROUTER 쪽에서는 routing id 프레�
 
 - 연결 알림은 새 상대라는 뜻이다. 받은 쪽은 그 상대의 상태를 모두 버린다.
 - 어떤 메시지든 보낸 쪽의 생존을 갱신한다. 5초 동안 조용하면(`PEER_DEAD_AFTER`) 죽은 것이다.
-- `PING_BYTE`, `PONG_BYTE`, `MIN_BATCH_MESSAGE_SIZE`(5)는 `common/link/wire.h`에 있다.
+- `PING_BYTE`, `PONG_BYTE`, `MIN_BATCH_MESSAGE_SIZE`(5)는 `wirecore/link/wire.h`에 있다.
 
 묶음은 레코드의 나열이다:
 

@@ -1232,10 +1232,10 @@ std::string utf8_path(const std::filesystem::path& path)
 }
 
 // sink answers no DATA. Each shard's service logs what it counted when it is destroyed; the lines are read back from
-// a log file, since the measurement scripts read them. It starts and stops the logger itself.
+// a log file, since a consumer's benchmark script reads them. It starts and stops the logger itself.
 //
-// sink는 DATA에 답하지 않는다. 각 샤드의 서비스는 파괴될 때 센 수를 로그한다. 측정 스크립트가 그 줄을 읽으므로 로그
-// 파일에서 다시 읽는다. 로거를 스스로 시작하고 멈춘다.
+// sink는 DATA에 답하지 않는다. 각 샤드의 서비스는 파괴될 때 센 수를 로그한다. 사용처의 벤치마크 스크립트가 그 줄을 읽으므로
+// 로그 파일에서 다시 읽는다. 로거를 스스로 시작하고 멈춘다.
 void test_echo_mode_sink()
 {
     const std::filesystem::path folder = std::filesystem::temp_directory_path() / "wirecore_backend_test_sink";

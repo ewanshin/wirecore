@@ -15,19 +15,24 @@ connection per server pair.
 
 Each layer is one concern. The targets that hold it today are on the right.
 
-| Layer | What | Targets |
+| Layer | What | Folders |
 |---|---|---|
-| L0 | Client wire, server link record codec, console and UTF-8 helpers, logger | `common/lpn`, `common/link`, `common/*.h`, `LogLib` |
-| L1 | Transport: client accept, shard runtime, client session I/O | Inside `GatewayLib` (`gateway_server`, `gateway_shard`, `gateway_session`) |
-| L2 | Process lifecycle and configuration: command line, environment file, stop signal, config schemas | `AppLib`, `ProtoLib` |
-| L3 | ZeroMQ server link and backend shards | `LinkLib`, `BackendLib` |
-| Gateway | Tunnels, backend table, link handler, the gateway process | `GatewayLib`, `GatewayServer` |
+| L0 | Client wire, server link record codec, console and UTF-8 helpers, logger | `wirecore/lpn/`, `wirecore/link/` (`wire.h`, `record.h`), `wirecore/common/`, `wirecore/logging/` |
+| L1 | Transport: client accept, shard runtime, client session I/O | Inside `wirecore/gateway/` (`gateway_server`, `gateway_shard`, `gateway_session`) |
+| L2 | Process lifecycle and configuration: command line, environment file, stop signal, config schemas | `wirecore/app/`, `wirecore/proto/` |
+| L3 | ZeroMQ server link and backend shards | `wirecore/link/`, `wirecore/backend/` |
+| Gateway | Tunnels, backend table, link handler, the gateway process | `wirecore/gateway/`, `GatewayServer/` |
+
+- A folder `wirecore/<name>/` is the target `wirecore_<name>`, with the alias `wirecore::<name>`.
+- `wirecore_app` (L2) uses `wirecore_link` (L3), for the `link` settings.
+- Headers are included from the repository root (`"wirecore/lpn/frame.h"`). Every name is in namespace `wirecore`.
 
 Example and tests:
 
 | Name | What it is |
 |---|---|
 | `EchoServer` | Backend that tests and measures the gateway: modes `echo`, `sink`, `multicast` |
+| `wirecore/echo/` | The service of `EchoServer`, and the example of a service |
 | `wire_test` | Byte-level test of the client wire |
 | `link_test` | Server link test (record bytes, libzmq, `link_hub` between real sockets) |
 | `backend_test` | Session table, shards, echo service and backend configuration test |
