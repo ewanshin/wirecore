@@ -14,7 +14,7 @@ $src = Join-Path $root 'third_party\protobuf'
 $build = Join-Path $root 'third_party\_build\protobuf'
 
 if (-not (Test-Path (Join-Path $src 'CMakeLists.txt'))) {
-    throw "protobuf submodule is missing. Run: git submodule update --init"
+    throw "protobuf submodule is missing. Run: git submodule update --init --recursive"
 }
 
 foreach ($cfg in $Configurations) {

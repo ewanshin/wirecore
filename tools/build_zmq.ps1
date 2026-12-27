@@ -21,7 +21,7 @@ $src = Join-Path $root 'third_party\libzmq'
 $build = Join-Path $root 'third_party\_build\libzmq'
 
 if (-not (Test-Path (Join-Path $src 'CMakeLists.txt'))) {
-    throw "libzmq submodule is missing. Run: git submodule update --init"
+    throw "libzmq submodule is missing. Run: git submodule update --init --recursive"
 }
 
 # CMake 4 rejects libzmq's cmake_minimum_required(2.8.12) without this.
