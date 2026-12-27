@@ -1,0 +1,31 @@
+소스를 wirecore/ 아래로 옮기고 빌드 이름을 바꿈
+
+사용처가 include하는 모든 헤더가 이제 wirecore/ 아래에 있다. 그래서 자기
+common/이나 lpn/ 폴더가 있는 프로젝트도 wirecore와 겹치지 않는다.
+
+- common/ -> wirecore/common/, common/lpn/ -> wirecore/lpn/,
+  common/link/와 LinkLib/ -> wirecore/link/, LogLib/ -> wirecore/logging/,
+  ProtoLib/ -> wirecore/proto/, AppLib/ -> wirecore/app/,
+  BackendLib/ -> wirecore/backend/(echo_service.*는 wirecore/echo/로),
+  GatewayLib/ -> wirecore/gateway/,
+  tests/test_support.h -> wirecore/testing/test_support.h.
+- include도 따라 바뀐다: "wirecore/<폴더>/<파일>.h". 생성된 protobuf
+  헤더는 경로 없이 둔다.
+- CMake 타깃은 wirecore_<폴더>, 별칭은 wirecore::<폴더>다.
+  wirecore_common, wirecore_lpn, wirecore_testing은 INTERFACE다.
+  asio, zmq, netsys_options는 wirecore_asio, wirecore_zmq,
+  wirecore_options가 된다. NETSYS_PROTO_FILES는 WIRECORE_PROTO_FILES가 된다.
+- wirecore_echo는 wirecore_backend와 wirecore_proto를 링크한다. EchoServer,
+  backend_test, gateway_test가 wirecore_echo를 링크한다. wirecore_backend는
+  더 이상 echo 서비스를 빌드하지 않는다.
+- Visual Studio: 프로젝트는 타깃 이름을 따르고 GUID는 그대로다.
+  wirecore_echo는 새 프로젝트다. NetSysRoot, NetSysOutRoot, NetSysGenDir,
+  NetSysCheckZmq, NetSysCheckProtobuf는 WirecoreRoot, WirecoreOutRoot,
+  WirecoreGenDir, WirecoreCheckZmq, WirecoreCheckProtobuf가 된다. 새
+  WirecoreToolsHint(기본값 tools\)는 "설치되지 않았다" 오류가 가리키는 폴더다.
+- "submodule is missing" 메시지는
+  git submodule update --init --recursive를 안내한다.
+
+네임스페이스와 문서는 여기서 바꾸지 않는다.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
