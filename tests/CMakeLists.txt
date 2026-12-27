@@ -23,11 +23,11 @@ target_link_libraries(link_test PRIVATE wirecore_link wirecore_testing)
 add_test(NAME link_test COMMAND link_test)
 
 add_executable(backend_test backend_test.cpp)
-target_link_libraries(backend_test PRIVATE wirecore_backend wirecore_echo wirecore_testing)
+target_link_libraries(backend_test PRIVATE wirecore_echo wirecore_testing)
 add_test(NAME backend_test COMMAND backend_test)
 
 add_executable(gateway_test gateway_test.cpp)
-target_link_libraries(gateway_test PRIVATE wirecore_gateway wirecore_backend wirecore_echo wirecore_testing)
+target_link_libraries(gateway_test PRIVATE wirecore_gateway wirecore_echo wirecore_testing)
 add_test(NAME gateway_test COMMAND gateway_test)
 
 # The Visual Studio solution (wirecore.sln) is maintained by hand next to these CMake
