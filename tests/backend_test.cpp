@@ -38,15 +38,15 @@
 #include "wirecore/backend/backend_server.h"
 #include "wirecore/backend/backend_sessions.h"
 #include "wirecore/backend/backend_shard.h"
-#include "wirecore/echo/echo_service.h"
 #include "wirecore/backend/shard_service.h"
+#include "wirecore/echo/echo_service.h"
 #include "wirecore/link/link_hub.h"
 #include "wirecore/link/link_sender.h"
-#include "wirecore/logging/server_log.h"
 #include "wirecore/link/record.h"
+#include "wirecore/logging/server_log.h"
 #include "wirecore/lpn/sid.h"
-#include "echo_config.pb.h"
 #include "wirecore/testing/test_support.h"
+#include "echo_config.pb.h"
 
 #define CHECK(cond)                                                                                                    \
     do                                                                                                                 \
@@ -58,6 +58,8 @@
         }                                                                                                              \
     }                                                                                                                  \
     while (0)
+
+using namespace wirecore;
 
 namespace
 {
@@ -166,7 +168,7 @@ bool wait_until(const std::function<bool()>& done, std::chrono::milliseconds lim
 
 struct reply
 {
-    slink::control c;
+    link::control c;
     std::uint8_t tunnel;
     std::uint32_t ctx;
     std::vector<char> payload;
@@ -174,7 +176,7 @@ struct reply
     std::vector<std::uint32_t> ctxs; // MULTICAST: its recipients / MULTICAST: 그 수신자
 };
 
-reply make_reply(const slink::record& r, int batch)
+reply make_reply(const link::record& r, int batch)
 {
     reply out{r.c, r.tunnel, r.ctx, {r.payload.begin(), r.payload.end()}, batch, {}};
     for (std::size_t i = 0; i < r.count; ++i)
@@ -206,11 +208,11 @@ public:
     {
         const std::scoped_lock lock(mutex_);
         const int n = batches_++;
-        slink::for_each_record(batch,
-                               [&](const slink::record& r)
-                               {
-                                   replies_.push_back(make_reply(r, n));
-                               });
+        link::for_each_record(batch,
+                              [&](const link::record& r)
+                              {
+                                  replies_.push_back(make_reply(r, n));
+                              });
     }
 
     bool up()
@@ -349,10 +351,10 @@ struct gateway_end
         return o;
     }
 
-    void send(slink::control c, std::uint32_t ctx, std::span<const char> payload = {}, std::uint8_t tunnel = 11)
+    void send(link::control c, std::uint32_t ctx, std::span<const char> payload = {}, std::uint8_t tunnel = 11)
     {
         std::vector<char> batch;
-        slink::append_client(batch, c, tunnel, ctx, payload);
+        link::append_client(batch, c, tunnel, ctx, payload);
         send_batch(std::move(batch));
     }
 
@@ -380,7 +382,7 @@ struct gateway_end
     link_sender sender;
 };
 
-bool is(const reply& r, slink::control c, std::uint32_t ctx, std::uint8_t tunnel = 11)
+bool is(const reply& r, link::control c, std::uint32_t ctx, std::uint8_t tunnel = 11)
 {
     return r.c == c && r.ctx == ctx && r.tunnel == tunnel;
 }
@@ -401,7 +403,7 @@ struct raw_dealer
     {
         socket = zmq_socket(context, ZMQ_DEALER);
         CHECK(socket != nullptr);
-        const auto id = slink::routing_id(GATEWAY_SID);
+        const auto id = link::routing_id(GATEWAY_SID);
         CHECK(zmq_setsockopt(socket, ZMQ_ROUTING_ID, id.data(), id.size()) == 0);
         const int one = 1;
         CHECK(zmq_setsockopt(socket, ZMQ_PROBE_ROUTER, &one, sizeof(one)) == 0);
@@ -437,15 +439,15 @@ struct raw_dealer
             const int size = zmq_recv(socket, body.data(), body.size(), 0);
             CHECK(size >= 0);
             body.resize(static_cast<std::size_t>(size));
-            if (slink::classify_message(body) != slink::message_kind::batch)
+            if (link::classify_message(body) != link::message_kind::batch)
             {
                 continue;
             }
-            slink::for_each_record(body,
-                                   [&](const slink::record& r)
-                                   {
-                                       out.push_back(make_reply(r, batch));
-                                   });
+            link::for_each_record(body,
+                                  [&](const link::record& r)
+                                  {
+                                      out.push_back(make_reply(r, batch));
+                                  });
             ++batch;
         }
         return out;
@@ -603,16 +605,16 @@ void test_shard_connect_data_disconnect()
     running_backend backend({2, TEST_SESSION}, test_services(log));
     gateway_end gateway(backend.hub.bound_port());
 
-    gateway.send(slink::control::connect, 7);
-    CHECK(is(gateway.wait_reply(1), slink::control::connect, 7));
+    gateway.send(link::control::connect, 7);
+    CHECK(is(gateway.wait_reply(1), link::control::connect, 7));
     CHECK(log.opened() == 1);
 
-    gateway.send(slink::control::data, 7, PAYLOAD);
+    gateway.send(link::control::data, 7, PAYLOAD);
     const reply r = gateway.wait_reply(2);
-    CHECK(is(r, slink::control::data, 7) && r.payload == PAYLOAD);
+    CHECK(is(r, link::control::data, 7) && r.payload == PAYLOAD);
     CHECK(log.data_calls() == 1);
 
-    gateway.send(slink::control::disconnect, 7);
+    gateway.send(link::control::disconnect, 7);
     CHECK(wait_until(
         [&]
         {
@@ -620,8 +622,8 @@ void test_shard_connect_data_disconnect()
         },
         2000ms));
 
-    gateway.send(slink::control::data, 7, PAYLOAD);
-    CHECK(is(gateway.wait_reply(3), slink::control::disconnect, 7));
+    gateway.send(link::control::data, 7, PAYLOAD);
+    CHECK(is(gateway.wait_reply(3), link::control::disconnect, 7));
     CHECK(log.data_calls() == 1);
     CHECK(log.closed_total() == 1);
     CHECK(!log.any_misplaced());
@@ -638,14 +640,14 @@ void test_shard_up_before_records()
     running_backend backend({2, TEST_SESSION}, test_services(log));
     raw_dealer dealer(backend.hub.bound_port());
     std::vector<char> batch;
-    slink::append_client(batch, slink::control::connect, 11, 7);
-    slink::append_client(batch, slink::control::data, 11, 7, PAYLOAD);
+    link::append_client(batch, link::control::connect, 11, 7);
+    link::append_client(batch, link::control::data, 11, 7, PAYLOAD);
     dealer.send(batch);
 
     const std::vector<reply> replies = dealer.receive(2);
     CHECK(replies.size() == 2);
-    CHECK(is(replies[0], slink::control::connect, 7));
-    CHECK(is(replies[1], slink::control::data, 7) && replies[1].payload == PAYLOAD);
+    CHECK(is(replies[0], link::control::connect, 7));
+    CHECK(is(replies[1], link::control::data, 7) && replies[1].payload == PAYLOAD);
 }
 
 // The ctx values one backend gets from a gateway shard that hands out slots round-robin over `stride` backends: 100
@@ -755,7 +757,7 @@ void test_sessions_spread_over_shards()
             std::vector<char> batch;
             for (const std::uint32_t ctx : strided_ctxs(0, stride, offset))
             {
-                slink::append_client(batch, slink::control::connect, 11, ctx);
+                link::append_client(batch, link::control::connect, 11, ctx);
             }
             gateway.send_batch(std::move(batch));
             gateway.wait_reply(100);
@@ -782,13 +784,13 @@ void test_shard_timeout()
     service_log log;
     running_backend backend({2, 300ms}, test_services(log));
     gateway_end gateway(backend.hub.bound_port());
-    gateway.send(slink::control::connect, 7);
-    CHECK(is(gateway.wait_reply(1), slink::control::connect, 7));
+    gateway.send(link::control::connect, 7);
+    CHECK(is(gateway.wait_reply(1), link::control::connect, 7));
 
     for (int i = 0; i < 10; ++i)
     {
         std::this_thread::sleep_for(100ms);
-        gateway.send(slink::control::keepalive, 7);
+        gateway.send(link::control::keepalive, 7);
     }
     CHECK(gateway.handler.count() == 1);
     CHECK(log.closed_total() == 0);
@@ -799,7 +801,7 @@ void test_shard_timeout()
             return gateway.handler.count() >= 2;
         },
         1000ms));
-    CHECK(is(gateway.handler.replies().back(), slink::control::disconnect, 7));
+    CHECK(is(gateway.handler.replies().back(), link::control::disconnect, 7));
     CHECK(wait_until(
         [&]
         {
@@ -819,7 +821,7 @@ void test_shard_gateway_down()
     std::vector<char> batch;
     for (std::uint32_t ctx = 1; ctx <= 3; ++ctx)
     {
-        slink::append_client(batch, slink::control::connect, 11, ctx);
+        link::append_client(batch, link::control::connect, 11, ctx);
     }
     gateway->send_batch(std::move(batch));
     gateway->wait_reply(3);
@@ -834,8 +836,8 @@ void test_shard_gateway_down()
             return log.closed(close_reason::gateway_down) == 3;
         },
         2000ms));
-    gateway->send(slink::control::data, 1, PAYLOAD);
-    CHECK(is(gateway->wait_reply(1), slink::control::disconnect, 1));
+    gateway->send(link::control::data, 1, PAYLOAD);
+    CHECK(is(gateway->wait_reply(1), link::control::disconnect, 1));
     CHECK(log.closed_total() == 3);
     CHECK(live_sessions == 0);
     CHECK(!log.any_misplaced());
@@ -848,9 +850,9 @@ void test_shard_replaced()
     service_log log;
     running_backend backend({2, TEST_SESSION}, test_services(log));
     gateway_end gateway(backend.hub.bound_port());
-    gateway.send(slink::control::connect, 7);
-    gateway.send(slink::control::connect, 7);
-    CHECK(is(gateway.wait_reply(2), slink::control::connect, 7));
+    gateway.send(link::control::connect, 7);
+    gateway.send(link::control::connect, 7);
+    CHECK(is(gateway.wait_reply(2), link::control::connect, 7));
     CHECK(log.opened() == 2);
     CHECK(log.closed(close_reason::replaced) == 1);
     CHECK(log.closed_total() == 1);
@@ -903,7 +905,7 @@ public:
         }
         else if (text == "big")
         {
-            std::vector<std::uint32_t> all(std::size_t{slink::MAX_MULTICAST} + 1);
+            std::vector<std::uint32_t> all(std::size_t{link::MAX_MULTICAST} + 1);
             for (std::size_t i = 0; i < all.size(); ++i)
             {
                 all[i] = static_cast<std::uint32_t>(i + 1);
@@ -952,22 +954,22 @@ void test_service_close_and_disconnect()
     running_backend backend({2, TEST_SESSION}, marker_services(log));
     gateway_end gateway(backend.hub.bound_port());
 
-    gateway.send(slink::control::connect, 7);
-    gateway.send(slink::control::connect, 8);
+    gateway.send(link::control::connect, 7);
+    gateway.send(link::control::connect, 8);
     gateway.wait_reply(2);
 
-    gateway.send(slink::control::data, 7, marker("close"));
+    gateway.send(link::control::data, 7, marker("close"));
     const reply closed = gateway.wait_reply(3);
-    CHECK(is(closed, slink::control::close, 7) && closed.payload.empty());
+    CHECK(is(closed, link::control::close, 7) && closed.payload.empty());
     CHECK(log.closed(close_reason::closed_by_service) == 1);
-    gateway.send(slink::control::data, 7, PAYLOAD);
-    CHECK(is(gateway.wait_reply(4), slink::control::disconnect, 7));
+    gateway.send(link::control::data, 7, PAYLOAD);
+    CHECK(is(gateway.wait_reply(4), link::control::disconnect, 7));
 
-    gateway.send(slink::control::data, 8, marker("disconnect"));
-    CHECK(is(gateway.wait_reply(5), slink::control::disconnect, 8));
+    gateway.send(link::control::data, 8, marker("disconnect"));
+    CHECK(is(gateway.wait_reply(5), link::control::disconnect, 8));
     CHECK(log.closed(close_reason::closed_by_service) == 2);
-    gateway.send(slink::control::data, 8, PAYLOAD);
-    CHECK(is(gateway.wait_reply(6), slink::control::disconnect, 8));
+    gateway.send(link::control::data, 8, PAYLOAD);
+    CHECK(is(gateway.wait_reply(6), link::control::disconnect, 8));
     CHECK(log.closed_total() == 2);
 }
 
@@ -982,23 +984,23 @@ void test_service_multicast()
     running_backend backend({1, TEST_SESSION}, marker_services(log));
     gateway_end gateway(backend.hub.bound_port());
 
-    gateway.send(slink::control::connect, 5);
-    gateway.send(slink::control::connect, 3);
+    gateway.send(link::control::connect, 5);
+    gateway.send(link::control::connect, 3);
     gateway.wait_reply(2);
 
-    gateway.send(slink::control::data, 5, marker("multicast"));
+    gateway.send(link::control::data, 5, marker("multicast"));
     const reply m = gateway.wait_reply(3);
-    CHECK(m.c == slink::control::multicast && m.tunnel == 11);
+    CHECK(m.c == link::control::multicast && m.tunnel == 11);
     CHECK((m.ctxs == std::vector<std::uint32_t>{3, 5}));
     CHECK(std::string(m.payload.begin(), m.payload.end()) == "multicast");
 
-    gateway.send(slink::control::data, 3, marker("big"));
+    gateway.send(link::control::data, 3, marker("big"));
     gateway.wait_reply(5);
     const std::vector<reply> all = gateway.handler.replies();
-    CHECK(all[3].c == slink::control::multicast && all[4].c == slink::control::multicast);
-    CHECK(all[3].ctxs.size() == slink::MAX_MULTICAST);
-    CHECK(all[3].ctxs.front() == 1 && all[3].ctxs.back() == slink::MAX_MULTICAST);
-    CHECK((all[4].ctxs == std::vector<std::uint32_t>{std::uint32_t{slink::MAX_MULTICAST} + 1}));
+    CHECK(all[3].c == link::control::multicast && all[4].c == link::control::multicast);
+    CHECK(all[3].ctxs.size() == link::MAX_MULTICAST);
+    CHECK(all[3].ctxs.front() == 1 && all[3].ctxs.back() == link::MAX_MULTICAST);
+    CHECK((all[4].ctxs == std::vector<std::uint32_t>{std::uint32_t{link::MAX_MULTICAST} + 1}));
     CHECK(all[3].batch != all[4].batch);
     CHECK(std::string(all[3].payload.begin(), all[3].payload.end()) == "big");
     CHECK(std::string(all[4].payload.begin(), all[4].payload.end()) == "big");
@@ -1017,7 +1019,7 @@ void test_stop_under_load()
     std::vector<char> batch;
     for (std::uint32_t ctx = 1; ctx <= 50; ++ctx)
     {
-        slink::append_client(batch, slink::control::connect, 11, ctx);
+        link::append_client(batch, link::control::connect, 11, ctx);
     }
     gateway.send_batch(std::move(batch));
     gateway.wait_reply(50);
@@ -1034,7 +1036,7 @@ void test_stop_under_load()
                 std::vector<char> data;
                 for (std::uint32_t ctx = 1; ctx <= 50; ++ctx)
                 {
-                    slink::append_client(data, slink::control::data, 11, ctx, PAYLOAD);
+                    link::append_client(data, link::control::data, 11, ctx, PAYLOAD);
                 }
                 gateway.send_batch(std::move(data));
                 std::this_thread::sleep_for(1ms);
@@ -1139,49 +1141,49 @@ void test_echo_mode_echo()
     echo_backend backend(echo_mode::echo, 2);
     auto gateway = std::make_unique<gateway_end>(backend.hub.bound_port());
 
-    gateway->send(slink::control::connect, 7);
-    CHECK(is(gateway->wait_reply(1), slink::control::connect, 7));
+    gateway->send(link::control::connect, 7);
+    CHECK(is(gateway->wait_reply(1), link::control::connect, 7));
 
-    gateway->send(slink::control::data, 7, PAYLOAD);
+    gateway->send(link::control::data, 7, PAYLOAD);
     reply r = gateway->wait_reply(2);
-    CHECK(is(r, slink::control::data, 7) && r.payload == PAYLOAD);
+    CHECK(is(r, link::control::data, 7) && r.payload == PAYLOAD);
 
     // A ctx the backend does not know.
     // 뒷단이 모르는 ctx.
-    gateway->send(slink::control::data, 9, PAYLOAD);
+    gateway->send(link::control::data, 9, PAYLOAD);
     r = gateway->wait_reply(3);
-    CHECK(is(r, slink::control::disconnect, 9) && r.payload.empty());
-    gateway->send(slink::control::keepalive, 9);
-    CHECK(is(gateway->wait_reply(4), slink::control::disconnect, 9));
+    CHECK(is(r, link::control::disconnect, 9) && r.payload.empty());
+    gateway->send(link::control::keepalive, 9);
+    CHECK(is(gateway->wait_reply(4), link::control::disconnect, 9));
 
     // A tunnel id out of range and a control a gateway does not send get no answer. The next one does.
     // 범위 밖의 tunnel id와 gateway가 보내지 않는 control에는 답이 없다. 그다음 것에는 있다.
-    gateway->send(slink::control::connect, 5, {}, 32);
-    gateway->send(slink::control::close, 7);
-    gateway->send(slink::control::connect, 7); // the same key again / 같은 키를 다시
-    CHECK(is(gateway->wait_reply(5), slink::control::connect, 7));
+    gateway->send(link::control::connect, 5, {}, 32);
+    gateway->send(link::control::close, 7);
+    gateway->send(link::control::connect, 7); // the same key again / 같은 키를 다시
+    CHECK(is(gateway->wait_reply(5), link::control::connect, 7));
 
     // The replies to one batch come back in one batch.
     // 한 묶음의 답은 한 묶음으로 온다.
     std::vector<char> batch;
-    slink::append_client(batch, slink::control::connect, 11, 8);
-    slink::append_client(batch, slink::control::data, 11, 8, PAYLOAD);
-    slink::append_client(batch, slink::control::disconnect, 11, 8);
-    slink::append_client(batch, slink::control::data, 11, 8, PAYLOAD);
+    link::append_client(batch, link::control::connect, 11, 8);
+    link::append_client(batch, link::control::data, 11, 8, PAYLOAD);
+    link::append_client(batch, link::control::disconnect, 11, 8);
+    link::append_client(batch, link::control::data, 11, 8, PAYLOAD);
     gateway->send_batch(std::move(batch));
     gateway->wait_reply(8);
     auto all = gateway->handler.replies();
-    CHECK(is(all[5], slink::control::connect, 8));
-    CHECK(is(all[6], slink::control::data, 8));
-    CHECK(is(all[7], slink::control::disconnect, 8));
+    CHECK(is(all[5], link::control::connect, 8));
+    CHECK(is(all[6], link::control::data, 8));
+    CHECK(is(all[7], link::control::disconnect, 8));
     CHECK(all[5].batch == all[6].batch && all[6].batch == all[7].batch);
 
     // Replies that would pass MAX_BATCH_BYTES are split.
     // MAX_BATCH_BYTES를 넘을 답은 나눠 보낸다.
-    const std::vector<char> half(slink::MAX_BATCH_BYTES * 3 / 4, 'x');
+    const std::vector<char> half(link::MAX_BATCH_BYTES * 3 / 4, 'x');
     batch.clear();
-    slink::append_client(batch, slink::control::data, 11, 7, half);
-    slink::append_client(batch, slink::control::data, 11, 7, half);
+    link::append_client(batch, link::control::data, 11, 7, half);
+    link::append_client(batch, link::control::data, 11, 7, half);
     gateway->send_batch(std::move(batch));
     gateway->wait_reply(10);
     all = gateway->handler.replies();
@@ -1193,7 +1195,7 @@ void test_echo_mode_echo()
     for (int i = 0; i < 6; ++i)
     {
         std::this_thread::sleep_for(200ms);
-        gateway->send(slink::control::keepalive, 7);
+        gateway->send(link::control::keepalive, 7);
     }
     CHECK(gateway->handler.count() == 10);
 
@@ -1207,18 +1209,18 @@ void test_echo_mode_echo()
         },
         3000ms));
     CHECK(clock_type::now() - silent_from >= TEST_SESSION - 100ms);
-    CHECK(is(gateway->handler.replies().back(), slink::control::disconnect, 7));
+    CHECK(is(gateway->handler.replies().back(), link::control::disconnect, 7));
 
     // A new connection of the gateway has none of the old sessions.
     // gateway의 새 연결에는 예전 세션이 없다.
-    gateway->send(slink::control::connect, 7);
-    CHECK(is(gateway->wait_reply(12), slink::control::connect, 7));
+    gateway->send(link::control::connect, 7);
+    CHECK(is(gateway->wait_reply(12), link::control::connect, 7));
     // The old one goes first, so that it cannot reconnect and take the routing id back.
     // 예전 것을 먼저 없앤다. 다시 연결해 routing id를 도로 가져가지 못하게 한다.
     gateway.reset();
     gateway = std::make_unique<gateway_end>(backend.hub.bound_port());
-    gateway->send(slink::control::data, 7, PAYLOAD);
-    CHECK(is(gateway->wait_reply(1), slink::control::disconnect, 7));
+    gateway->send(link::control::data, 7, PAYLOAD);
+    CHECK(is(gateway->wait_reply(1), link::control::disconnect, 7));
 }
 
 // ---- echo_service modes ----
@@ -1238,7 +1240,7 @@ void test_echo_mode_sink()
 {
     const std::filesystem::path folder = std::filesystem::temp_directory_path() / "wirecore_backend_test_sink";
     std::filesystem::remove_all(folder);
-    nslog::configuration log;
+    logging::configuration log;
     log.module_name = "backend_test";
     log.console = false;
     log.folder_name = utf8_path(folder);
@@ -1249,7 +1251,7 @@ void test_echo_mode_sink()
         std::vector<char> batch;
         for (std::uint32_t ctx = 1; ctx <= 4; ++ctx)
         {
-            slink::append_client(batch, slink::control::connect, 11, ctx);
+            link::append_client(batch, link::control::connect, 11, ctx);
         }
         gateway.send_batch(std::move(batch));
         gateway.wait_reply(4);
@@ -1257,7 +1259,7 @@ void test_echo_mode_sink()
         batch.clear();
         for (std::uint32_t i = 0; i < 10; ++i)
         {
-            slink::append_client(batch, slink::control::data, 11, 1 + i % 4, PAYLOAD);
+            link::append_client(batch, link::control::data, 11, 1 + i % 4, PAYLOAD);
         }
         // A DATA behind a DISCONNECT is answered by the framework: the answers show that each shard has handled
         // the DATA before them.
@@ -1265,8 +1267,8 @@ void test_echo_mode_sink()
         // DISCONNECT 뒤의 DATA에는 프레임워크가 답한다. 그 답은 각 샤드가 앞의 DATA를 처리했음을 보인다.
         for (std::uint32_t ctx = 1; ctx <= 4; ++ctx)
         {
-            slink::append_client(batch, slink::control::disconnect, 11, ctx);
-            slink::append_client(batch, slink::control::data, 11, ctx, PAYLOAD);
+            link::append_client(batch, link::control::disconnect, 11, ctx);
+            link::append_client(batch, link::control::data, 11, ctx, PAYLOAD);
         }
         gateway.send_batch(std::move(batch));
         gateway.wait_reply(8);
@@ -1276,7 +1278,7 @@ void test_echo_mode_sink()
         CHECK(std::none_of(replies.begin(), replies.end(),
                            [](const reply& r)
                            {
-                               return r.c == slink::control::data;
+                               return r.c == link::control::data;
                            }));
         backend.stop();
         CHECK(backend.data_records() == 10);
@@ -1314,7 +1316,7 @@ void test_backend_stats_counts()
 
     const std::filesystem::path folder = std::filesystem::temp_directory_path() / "wirecore_backend_test_stats";
     std::filesystem::remove_all(folder);
-    nslog::configuration log;
+    logging::configuration log;
     log.module_name = "backend_test";
     log.console = false;
     log.folder_name = utf8_path(folder);
@@ -1326,10 +1328,10 @@ void test_backend_stats_counts()
         for (std::uint32_t ctx = 1; ctx <= SESSIONS; ++ctx)
         {
             std::vector<char> batch;
-            slink::append_client(batch, slink::control::connect, 11, ctx);
+            link::append_client(batch, link::control::connect, 11, ctx);
             for (int i = 0; i < DATA_PER_SESSION; ++i)
             {
-                slink::append_client(batch, slink::control::data, 11, ctx, PAYLOAD);
+                link::append_client(batch, link::control::data, 11, ctx, PAYLOAD);
             }
             gateway.send_batch(std::move(batch));
         }
@@ -1445,7 +1447,7 @@ std::vector<char> connects(const std::vector<std::uint32_t>& ctxs)
     std::vector<char> batch;
     for (const std::uint32_t ctx : ctxs)
     {
-        slink::append_client(batch, slink::control::connect, 11, ctx);
+        link::append_client(batch, link::control::connect, 11, ctx);
     }
     return batch;
 }
@@ -1519,8 +1521,8 @@ void test_backend_deferred_posts_before_down()
     driven_backend backend(2, log);
     backend.link().on_peer_up(GATEWAY_SID, 1);
     std::vector<char> batch;
-    slink::append_client(batch, slink::control::connect, 11, 7);
-    slink::append_client(batch, slink::control::data, 11, 7, PAYLOAD);
+    link::append_client(batch, link::control::connect, 11, 7);
+    link::append_client(batch, link::control::data, 11, 7, PAYLOAD);
     backend.link().on_batch(GATEWAY_SID, batch);
     backend.link().on_peer_down(GATEWAY_SID);
     CHECK(backend.server.link_stats().shard_posts == 1);
@@ -1536,10 +1538,10 @@ void test_backend_deferred_posts_before_down()
     CHECK(!log.any_misplaced());
 }
 
-// A message whose last record is cut short: on_batch throws slink::protocol_error, and the records before the bad one
+// A message whose last record is cut short: on_batch throws link::protocol_error, and the records before the bad one
 // are held and posted at on_tick.
 //
-// 마지막 레코드가 잘린 메시지: on_batch는 slink::protocol_error를 던지고, 잘못된 레코드 앞의 레코드는 쥐고 있다가
+// 마지막 레코드가 잘린 메시지: on_batch는 link::protocol_error를 던지고, 잘못된 레코드 앞의 레코드는 쥐고 있다가
 // on_tick에 post한다.
 void test_backend_deferred_protocol_error()
 {
@@ -1547,15 +1549,15 @@ void test_backend_deferred_protocol_error()
     driven_backend backend(2, log);
     backend.link().on_peer_up(GATEWAY_SID, 1);
     std::vector<char> batch;
-    slink::append_client(batch, slink::control::connect, 11, 7);
-    slink::append_client(batch, slink::control::data, 11, 7, PAYLOAD);
+    link::append_client(batch, link::control::connect, 11, 7);
+    link::append_client(batch, link::control::data, 11, 7, PAYLOAD);
     batch.insert(batch.end(), {'\x00', '\x00', '\x00'});
     bool threw = false;
     try
     {
         backend.link().on_batch(GATEWAY_SID, batch);
     }
-    catch (const slink::protocol_error&)
+    catch (const link::protocol_error&)
     {
         threw = true;
     }
@@ -1621,7 +1623,7 @@ void test_backend_deferred_interleaved_gateways()
         std::vector<char> batch;
         for (const std::uint32_t ctx : opened)
         {
-            slink::append_client(batch, slink::control::data, 11, ctx, PAYLOAD);
+            link::append_client(batch, link::control::data, 11, ctx, PAYLOAD);
         }
         const std::vector<char> more = connects(fresh);
         batch.insert(batch.end(), more.begin(), more.end());
@@ -1671,7 +1673,7 @@ void test_backend_deferred_interleaved_gateways()
 
 bool is_multicast(const reply& r, const std::vector<std::uint32_t>& ctxs, std::uint8_t tunnel = 11)
 {
-    return r.c == slink::control::multicast && r.tunnel == tunnel && r.ctxs == ctxs && r.payload == PAYLOAD;
+    return r.c == link::control::multicast && r.tunnel == tunnel && r.ctxs == ctxs && r.payload == PAYLOAD;
 }
 
 // One shard, groups of 3. DATA goes to the sender's group in one MULTICAST. A new session joins the last group while
@@ -1686,26 +1688,26 @@ void test_multicast_group()
     gateway_end gateway(backend.hub.bound_port());
     for (std::uint32_t ctx = 1; ctx <= 4; ++ctx)
     {
-        gateway.send(slink::control::connect, ctx);
+        gateway.send(link::control::connect, ctx);
         gateway.wait_reply(ctx);
     }
 
-    gateway.send(slink::control::data, 1, PAYLOAD);
+    gateway.send(link::control::data, 1, PAYLOAD);
     CHECK(is_multicast(gateway.wait_reply(5), {1, 2, 3}));
-    gateway.send(slink::control::data, 4, PAYLOAD);
+    gateway.send(link::control::data, 4, PAYLOAD);
     CHECK(is_multicast(gateway.wait_reply(6), {4}));
 
-    gateway.send(slink::control::disconnect, 2);
-    gateway.send(slink::control::connect, 5);
-    CHECK(is(gateway.wait_reply(7), slink::control::connect, 5));
-    gateway.send(slink::control::data, 1, PAYLOAD);
+    gateway.send(link::control::disconnect, 2);
+    gateway.send(link::control::connect, 5);
+    CHECK(is(gateway.wait_reply(7), link::control::connect, 5));
+    gateway.send(link::control::data, 1, PAYLOAD);
     CHECK(is_multicast(gateway.wait_reply(8), {1, 3}));
-    gateway.send(slink::control::data, 5, PAYLOAD);
+    gateway.send(link::control::data, 5, PAYLOAD);
     CHECK(is_multicast(gateway.wait_reply(9), {4, 5}));
 
-    gateway.send(slink::control::connect, 6, {}, 12);
+    gateway.send(link::control::connect, 6, {}, 12);
     gateway.wait_reply(10);
-    gateway.send(slink::control::data, 4, PAYLOAD);
+    gateway.send(link::control::data, 4, PAYLOAD);
     gateway.wait_reply(12);
     std::vector<reply> all = gateway.handler.replies();
     CHECK(is_multicast(all[10], {4, 5}));
@@ -1713,9 +1715,9 @@ void test_multicast_group()
 
     // A CONNECT for an open key: the old session leaves the group, the new one joins.
     // 열린 키의 CONNECT: 예전 세션은 그룹에서 나가고 새 세션이 들어온다.
-    gateway.send(slink::control::connect, 4);
+    gateway.send(link::control::connect, 4);
     gateway.wait_reply(13);
-    gateway.send(slink::control::data, 5, PAYLOAD);
+    gateway.send(link::control::data, 5, PAYLOAD);
     gateway.wait_reply(15);
     all = gateway.handler.replies();
     CHECK(is_multicast(all[13], {4, 5}));
@@ -1733,19 +1735,19 @@ void test_multicast_two_gateways()
     echo_backend backend(echo_mode::multicast, 1, 4);
     gateway_end a(backend.hub.bound_port());
     gateway_end b(backend.hub.bound_port(), second_sid);
-    a.send(slink::control::connect, 1);
+    a.send(link::control::connect, 1);
     a.wait_reply(1);
-    a.send(slink::control::connect, 2);
+    a.send(link::control::connect, 2);
     a.wait_reply(2);
-    b.send(slink::control::connect, 5);
+    b.send(link::control::connect, 5);
     b.wait_reply(1);
-    b.send(slink::control::connect, 3);
+    b.send(link::control::connect, 3);
     b.wait_reply(2);
 
-    a.send(slink::control::data, 1, PAYLOAD);
+    a.send(link::control::data, 1, PAYLOAD);
     CHECK(is_multicast(a.wait_reply(3), {1, 2}));
     CHECK(is_multicast(b.wait_reply(3), {3, 5}));
-    b.send(slink::control::data, 3, PAYLOAD);
+    b.send(link::control::data, 3, PAYLOAD);
     CHECK(is_multicast(a.wait_reply(4), {1, 2}));
     CHECK(is_multicast(b.wait_reply(4), {3, 5}));
 }
@@ -1826,7 +1828,7 @@ void test_config_file()
     {
         std::ofstream(path, std::ios::binary) << text;
     };
-    const auto read = [&](config::echo_config& c)
+    const auto read = [&](wirecore::config::echo_config& c)
     {
         try
         {
@@ -1839,7 +1841,7 @@ void test_config_file()
         }
     };
 
-    config::echo_config c;
+    wirecore::config::echo_config c;
     write(R"({"log": {"level": "warn"}, "link": {"dead_after_ms": 3000}, "bind_port": 19101, "threads": 4})");
     CHECK(read(c));
     CHECK(c.log().level() == "warn" && c.link().dead_after_ms() == 3000 && c.bind_port() == 19101);
@@ -1862,7 +1864,7 @@ void test_echo_config_mode()
     const auto read = [&](const char* text)
     {
         std::ofstream(path, std::ios::binary) << text;
-        config::echo_config c;
+        wirecore::config::echo_config c;
         read_config_file(utf8_path(path), c);
         problems.clear();
         options = read_echo_options(c, problems);
@@ -1939,7 +1941,7 @@ void test_echo_config_shard_hash()
 {
     const std::filesystem::path path = std::filesystem::temp_directory_path() / "wirecore_backend_test_hash.json";
     std::ofstream(path, std::ios::binary) << R"({"shard_hash": "identity"})";
-    config::echo_config c;
+    wirecore::config::echo_config c;
     read_config_file(utf8_path(path), c);
     std::filesystem::remove(path);
     CHECK(c.has_shard_hash() && c.shard_hash() == "identity");
@@ -1968,7 +1970,7 @@ void test_echo_config_shard_hash()
 
 int main(int argc, char* argv[])
 {
-    test_support::init();
+    wirecore::testing::init();
     const bool verbose = argc > 1 && std::strcmp(argv[1], "--verbose") == 0;
 
     test_sessions_basic();
@@ -1989,8 +1991,8 @@ int main(int argc, char* argv[])
 
     if (verbose)
     {
-        nslog::configuration log;
-        log.log_level = nslog::level::debug;
+        logging::configuration log;
+        log.log_level = logging::level::debug;
         log.module_name = "backend_test";
         CHECK(server_log.start(log));
     }

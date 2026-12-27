@@ -2,6 +2,9 @@
 
 #include "wirecore/lpn/sid.h"
 
+namespace wirecore
+{
+
 backend_table::backend_table(const std::vector<link_peer>& peers)
 {
     backends_.reserve(peers.size());
@@ -89,3 +92,5 @@ const backend_table::backend* backend_table::find(std::uint64_t sid) const
     }
     return nullptr;
 }
+
+} // namespace wirecore

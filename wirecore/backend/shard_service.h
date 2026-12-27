@@ -13,6 +13,9 @@
 
 #include "wirecore/backend/backend_sessions.h"
 
+namespace wirecore
+{
+
 // What a service keeps per session. The shard owns it from on_open until on_close returns.
 // 서비스가 세션마다 보관하는 것. 샤드가 on_open부터 on_close가 돌아올 때까지 가진다.
 struct service_session
@@ -64,3 +67,5 @@ public:
     // k가 사라졌다. 열린 세션마다 한 번, 그 샤드 스레드에서, 그 데이터가 파괴되기 전에 부른다.
     virtual void on_close(backend_shard& shard, const session_key& k, service_session* s, close_reason why) = 0;
 };
+
+} // namespace wirecore

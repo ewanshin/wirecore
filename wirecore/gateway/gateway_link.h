@@ -14,6 +14,9 @@
 
 #include "wirecore/link/link_hub.h"
 
+namespace wirecore
+{
+
 class gateway_shard;
 
 class gateway_link : public link_handler
@@ -32,12 +35,12 @@ public:
     void on_peer_down(std::uint64_t sid) override;
     // Client records go to the shard of their ctx (ctx >> 24) as they are. A MULTICAST becomes one MULTICAST per
     // shard with that shard's ctxs, so its payload is copied once per shard. A ctx whose shard does not exist is
-    // ignored (debug log). On slink::protocol_error the records before the bad one are still posted, then the error
+    // ignored (debug log). On link::protocol_error the records before the bad one are still posted, then the error
     // goes on to the hub.
     //
     // 클라이언트 레코드는 그대로 ctx의 샤드(ctx >> 24)로 간다. MULTICAST는 샤드마다 그 샤드의 ctx를 담은 MULTICAST
     // 하나가 된다. 그래서 페이로드는 샤드마다 한 번 복사한다. 없는 샤드의 ctx는 무시한다(debug 로그).
-    // slink::protocol_error가 나면 잘못된 레코드 앞의 레코드는 그래도 post하고, 오류는 hub로 넘긴다.
+    // link::protocol_error가 나면 잘못된 레코드 앞의 레코드는 그래도 post하고, 오류는 hub로 넘긴다.
     void on_batch(std::uint64_t sid, std::span<const char> batch) override;
 
     // Any thread. Backends up as the link thread sees them. Every shard has been posted the change before this count
@@ -63,3 +66,5 @@ private:
     std::vector<std::vector<std::uint32_t>> multicast_ctxs_;
     std::atomic<std::size_t> up_{0};
 };
+
+} // namespace wirecore

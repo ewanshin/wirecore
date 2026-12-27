@@ -16,14 +16,19 @@
 
 #include "wirecore/logging/logger.h"
 
+namespace wirecore
+{
+
 class server_logger
 {
 public:
-    static nslog::logger& instance()
+    static logging::logger& instance()
     {
-        static nslog::logger logger;
+        static logging::logger logger;
         return logger;
     }
 };
 
-#define server_log server_logger::instance()
+} // namespace wirecore
+
+#define server_log ::wirecore::server_logger::instance()

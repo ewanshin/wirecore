@@ -5,13 +5,16 @@
 #include <system_error>
 #include <vector>
 
+#include "wirecore/common/error_text.h"
 #include "wirecore/gateway/backend_table.h"
 #include "wirecore/gateway/gateway_shard.h"
-#include "wirecore/logging/server_log.h"
-#include "wirecore/common/error_text.h"
 #include "wirecore/link/wire.h"
+#include "wirecore/logging/server_log.h"
 #include "wirecore/lpn/msgid.h"
 #include "wirecore/lpn/sid.h"
+
+namespace wirecore
+{
 
 namespace
 {
@@ -146,7 +149,7 @@ asio::awaitable<void> gateway_session::run()
         {
             // not e.code().message(): that is localized, non-UTF-8 text
             // e.code().message()는 쓰지 않는다. 지역화된, UTF-8이 아닌 텍스트다
-            close(netsys::describe(e.code()));
+            close(describe(e.code()));
         }
     }
     catch (const std::exception& e)
@@ -243,7 +246,7 @@ void gateway_session::on_heartbeat(const lpn::frame& f)
     {
         if (tunnels_[t].st == tunnel_slot::state::open)
         {
-            home_.to_backend(tunnels_[t].backend, slink::control::keepalive, static_cast<std::uint8_t>(t), ctx_);
+            home_.to_backend(tunnels_[t].backend, link::control::keepalive, static_cast<std::uint8_t>(t), ctx_);
         }
     }
     switch (static_cast<lpn::heartbeat_command>(f.param))
@@ -281,7 +284,7 @@ bool gateway_session::open_tunnel(std::uint8_t tunnel_id, std::uint64_t requeste
         return false;
     }
     tunnels_[tunnel_id] = {backend, tunnel_slot::state::opening};
-    home_.to_backend(backend, slink::control::connect, tunnel_id, ctx_);
+    home_.to_backend(backend, link::control::connect, tunnel_id, ctx_);
     server_log.debug("[session ", ctx_, "] tunnel ", static_cast<int>(tunnel_id), " opening -> ", sid_text(backend));
     return true;
 }
@@ -320,11 +323,11 @@ void gateway_session::on_connect(std::uint8_t tunnel_id, std::uint64_t requested
         send_frame(lpn::make_tunnel(tunnel_id, lpn::packet_type::failed, requested_sid));
         return;
     }
-    home_.to_backend(slot.backend, slink::control::disconnect, tunnel_id, ctx_);
+    home_.to_backend(slot.backend, link::control::disconnect, tunnel_id, ctx_);
     server_log.info("[session ", ctx_, "] tunnel ", static_cast<int>(tunnel_id), " moves from ", sid_text(slot.backend),
                     " to ", sid_text(backend));
     slot = {backend, tunnel_slot::state::opening};
-    home_.to_backend(backend, slink::control::connect, tunnel_id, ctx_);
+    home_.to_backend(backend, link::control::connect, tunnel_id, ctx_);
 }
 
 // Valid for the backend the tunnel is bound to, or for an anycast of the tunnel (the client may not have the
@@ -344,7 +347,7 @@ void gateway_session::on_disconnect(std::uint8_t tunnel_id, std::uint64_t server
     }
     const std::uint64_t backend = slot.backend;
     slot = {};
-    home_.to_backend(backend, slink::control::disconnect, tunnel_id, ctx_);
+    home_.to_backend(backend, link::control::disconnect, tunnel_id, ctx_);
     send_frame(lpn::make_tunnel(tunnel_id, lpn::packet_type::disconnect, backend));
     server_log.info("[session ", ctx_, "] tunnel ", static_cast<int>(tunnel_id), " closed");
 }
@@ -372,7 +375,7 @@ void gateway_session::on_data(const lpn::frame& f)
     {
         return;
     }
-    home_.to_backend(tunnels_[t].backend, slink::control::data, t, ctx_, f.payload);
+    home_.to_backend(tunnels_[t].backend, link::control::data, t, ctx_, f.payload);
 }
 
 bool gateway_session::accepts_record(const char* what, std::uint64_t backend, std::uint8_t tunnel_id) const
@@ -631,7 +634,7 @@ void gateway_session::on_write(std::error_code ec, std::size_t written)
         // aborted = close()가 쓰기를 취소했다
         if (ec != asio::error::operation_aborted)
         {
-            close(netsys::describe(ec));
+            close(describe(ec));
         }
         return;
     }
@@ -719,7 +722,7 @@ void gateway_session::close(std::string_view reason)
     {
         if (tunnels_[t].st != tunnel_slot::state::closed)
         {
-            home_.to_backend(tunnels_[t].backend, slink::control::disconnect, static_cast<std::uint8_t>(t), ctx_);
+            home_.to_backend(tunnels_[t].backend, link::control::disconnect, static_cast<std::uint8_t>(t), ctx_);
         }
     }
     tunnels_.fill({});
@@ -734,3 +737,5 @@ void gateway_session::close(std::string_view reason)
     server_log.info("[session ", ctx_, "] closed: ", reason);
     home_.remove(ctx_);
 }
+
+} // namespace wirecore

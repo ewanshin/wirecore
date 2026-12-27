@@ -16,6 +16,9 @@
 #include "wirecore/link/link_hub.h"
 #include "wirecore/lpn/wire.h"
 
+namespace wirecore
+{
+
 class backend_table
 {
 public:
@@ -61,3 +64,5 @@ private:
     // 터널 id -> 다음 round-robin 선택이 by_tunnel_에서 시작하는 자리
     std::array<std::size_t, lpn::TUNNEL_COUNT> next_{};
 };
+
+} // namespace wirecore

@@ -23,7 +23,7 @@
 #include "wirecore/lpn/msgid.h"
 #include "wirecore/lpn/wire.h"
 
-namespace lpn
+namespace wirecore::lpn
 {
 
 enum class dispatch_result
@@ -158,4 +158,4 @@ private:
     std::unordered_map<std::uint32_t, entry> entries_;
 };
 
-} // namespace lpn
+} // namespace wirecore::lpn

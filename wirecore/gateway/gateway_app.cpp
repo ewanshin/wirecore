@@ -11,9 +11,12 @@
 #include <utility>
 #include <vector>
 
-#include "wirecore/logging/server_log.h"
 #include "wirecore/common/error_text.h"
+#include "wirecore/logging/server_log.h"
 #include "gateway_config.pb.h"
+
+namespace wirecore
+{
 
 namespace
 {
@@ -52,7 +55,8 @@ bool is_tcp_endpoint(std::string_view endpoint)
     return ec == std::errc{} && end == port.data() + port.size() && value >= 1 && value <= 65535;
 }
 
-void apply_listen_section(const config::listen_config& in, gateway_options& out, std::vector<std::string>& problems)
+void apply_listen_section(const wirecore::config::listen_config& in, gateway_options& out,
+                          std::vector<std::string>& problems)
 {
     if (in.port() > 65535)
     {
@@ -92,7 +96,8 @@ void apply_listen_section(const config::listen_config& in, gateway_options& out,
 
 // The same rules gateway_server applies to its peers, plus the endpoint and duplicates.
 // gateway_server가 peer에 적용하는 규칙에 endpoint와 중복 검사를 더한다.
-void apply_backends(const config::gateway_config& file, gateway_options& out, std::vector<std::string>& problems)
+void apply_backends(const wirecore::config::gateway_config& file, gateway_options& out,
+                    std::vector<std::string>& problems)
 {
     if (file.backends().empty())
     {
@@ -101,7 +106,7 @@ void apply_backends(const config::gateway_config& file, gateway_options& out, st
     std::set<std::uint64_t> seen;
     for (int i = 0; i < file.backends_size(); ++i)
     {
-        const config::backend_config& b = file.backends(i);
+        const wirecore::config::backend_config& b = file.backends(i);
         const std::string key = "backends[" + std::to_string(i) + "]";
         const auto sid = lpn::sid::parse(b.sid());
         if (!sid || sid->type >= lpn::TUNNEL_COUNT || sid->is_anycast())
@@ -148,7 +153,9 @@ std::string describe(const std::exception& e)
 {
     if (const auto* system = dynamic_cast<const std::system_error*>(&e))
     {
-        return netsys::describe(system->code());
+        // Qualified, because the overloads of this unnamed namespace hide it.
+        // 이 이름 없는 네임스페이스의 오버로드가 가리므로 한정한다.
+        return wirecore::describe(system->code());
     }
     return e.what();
 }
@@ -158,7 +165,7 @@ std::string describe(const std::exception& e)
 gateway_app_config load_gateway_config(int argc, char* const argv[])
 {
     const command_line cli = parse_command_line(argc, argv);
-    config::gateway_config file;
+    wirecore::config::gateway_config file;
     if (!cli.config_path.empty())
     {
         read_config_file(cli.config_path, file);
@@ -295,3 +302,5 @@ void gateway_app::exit_instance()
         server_log.stop();
     }
 }
+
+} // namespace wirecore

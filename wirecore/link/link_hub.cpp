@@ -13,8 +13,11 @@
 
 #include <zmq.h>
 
-#include "wirecore/logging/server_log.h"
 #include "wirecore/link/record.h"
+#include "wirecore/logging/server_log.h"
+
+namespace wirecore
+{
 
 namespace
 {
@@ -733,7 +736,7 @@ void link_hub::read_router()
             return;
         }
         const bool extra = skip_rest(body, router_);
-        const std::optional<std::uint64_t> sid = slink::routing_id_sid(id.bytes());
+        const std::optional<std::uint64_t> sid = link::routing_id_sid(id.bytes());
         if (!sid)
         {
             server_log.warn(log_prefix_, "dropped ", body.bytes().size(), " bytes from a peer whose ",
@@ -787,15 +790,15 @@ void link_hub::on_message(std::uint64_t from, peer* p, std::span<const char> mes
         return;
     }
 
-    switch (slink::classify_message(message))
+    switch (link::classify_message(message))
     {
-    case slink::message_kind::connection_notice:
+    case link::message_kind::connection_notice:
     {
         on_connection_notice(from, p);
         return;
     }
-    case slink::message_kind::ping:
-    case slink::message_kind::pong:
+    case link::message_kind::ping:
+    case link::message_kind::pong:
     {
         if (!alive)
         {
@@ -804,9 +807,9 @@ void link_hub::on_message(std::uint64_t from, peer* p, std::span<const char> mes
             server_log.debug(log_prefix_, "dropped a PING or PONG from ", peer_name(from), ": not up");
             return;
         }
-        if (message[0] == slink::PING_BYTE)
+        if (message[0] == link::PING_BYTE)
         {
-            const char pong[] = {slink::PONG_BYTE};
+            const char pong[] = {link::PONG_BYTE};
             const send_result r = send_bytes(*p, pong);
             if (r != send_result::sent)
             {
@@ -816,12 +819,12 @@ void link_hub::on_message(std::uint64_t from, peer* p, std::span<const char> mes
         }
         return;
     }
-    case slink::message_kind::malformed:
+    case link::message_kind::malformed:
     {
         drop_malformed(message.size() == 1 ? "a 1-byte message that is neither PING nor PONG" : "shorter than a batch");
         return;
     }
-    case slink::message_kind::batch:
+    case link::message_kind::batch:
     default:
     {
         break;
@@ -839,7 +842,7 @@ void link_hub::on_message(std::uint64_t from, peer* p, std::span<const char> mes
     {
         handler_.on_batch(from, message);
     }
-    catch (const slink::protocol_error& e)
+    catch (const link::protocol_error& e)
     {
         // The records before the bad one were already handed to the handler; the rest of the message is dropped.
         // 잘못된 레코드 앞의 레코드는 이미 handler에 넘겼다. 메시지의 나머지는 버린다.
@@ -887,7 +890,7 @@ void link_hub::on_connection_notice(std::uint64_t from, peer* p)
 
 void link_hub::send_pings()
 {
-    const char ping[] = {slink::PING_BYTE};
+    const char ping[] = {link::PING_BYTE};
     for (auto& [sid, p] : peers_)
     {
         if (options_.role == link_role::dealer && p.socket == nullptr)
@@ -1003,7 +1006,7 @@ link_hub::send_result link_hub::send_to(peer& p, Send&& send_body)
     void* socket = p.socket;
     if (options_.role == link_role::router)
     {
-        const auto id = slink::routing_id(p.sid);
+        const auto id = link::routing_id(p.sid);
         if (zmq_send(router_, id.data(), id.size(), ZMQ_SNDMORE | ZMQ_DONTWAIT) < 0)
         {
             return result_of(zmq_errno());
@@ -1039,7 +1042,7 @@ void* link_hub::open_dealer(peer& p)
     }
     try
     {
-        const auto id = slink::routing_id(options_.self.value());
+        const auto id = link::routing_id(options_.self.value());
         if (zmq_setsockopt(s, ZMQ_ROUTING_ID, id.data(), id.size()) != 0)
         {
             throw std::runtime_error("zmq_setsockopt(ZMQ_ROUTING_ID): " + zmq_error_text(zmq_errno()));
@@ -1137,3 +1140,5 @@ std::string link_hub::describe(send_result r) const
     }
     }
 }
+
+} // namespace wirecore

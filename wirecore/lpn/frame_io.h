@@ -18,7 +18,7 @@
 #include "wirecore/lpn/frame.h"
 #include "wirecore/lpn/wire.h"
 
-namespace lpn
+namespace wirecore::lpn
 {
 
 // The L1 length check shared by read_frame and frame_reader. Throws protocol_error.
@@ -228,4 +228,4 @@ inline shared_buffer make_shared_buffer(const frame& f)
     return std::make_shared<const std::vector<char>>(encode(f));
 }
 
-} // namespace lpn
+} // namespace wirecore::lpn

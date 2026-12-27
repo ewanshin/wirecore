@@ -28,7 +28,7 @@
 #include "wirecore/link/wire.h"
 #include "wirecore/lpn/wire.h"
 
-namespace slink
+namespace wirecore::link
 {
 
 // A batch whose lengths do not add up.
@@ -270,4 +270,4 @@ inline std::optional<std::uint64_t> routing_id_sid(std::span<const char> id)
     return lpn::get_u64(id.data());
 }
 
-} // namespace slink
+} // namespace wirecore::link

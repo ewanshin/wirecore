@@ -3,9 +3,12 @@
 #include <utility>
 
 #include "wirecore/gateway/gateway_shard.h"
-#include "wirecore/logging/server_log.h"
 #include "wirecore/link/record.h"
+#include "wirecore/logging/server_log.h"
 #include "wirecore/lpn/sid.h"
+
+namespace wirecore
+{
 
 namespace
 {
@@ -65,9 +68,9 @@ void gateway_link::post_liveness(std::uint64_t sid, bool alive, std::uint32_t ge
 void gateway_link::on_batch(std::uint64_t sid, std::span<const char> batch)
 {
     std::size_t unknown_shard = 0;
-    auto handle = [&](const slink::record& r)
+    auto handle = [&](const link::record& r)
     {
-        if (r.c != slink::control::multicast)
+        if (r.c != link::control::multicast)
         {
             const std::size_t s = gateway_shard::shard_of(r.ctx);
             if (s >= shards_.size())
@@ -75,7 +78,7 @@ void gateway_link::on_batch(std::uint64_t sid, std::span<const char> batch)
                 ++unknown_shard;
                 return;
             }
-            slink::append_client(per_shard_[s], r.c, r.tunnel, r.ctx, r.payload);
+            link::append_client(per_shard_[s], r.c, r.tunnel, r.ctx, r.payload);
             return;
         }
 
@@ -96,7 +99,7 @@ void gateway_link::on_batch(std::uint64_t sid, std::span<const char> batch)
         {
             if (!multicast_ctxs_[s].empty())
             {
-                slink::append_multicast(per_shard_[s], r.tunnel, multicast_ctxs_[s], r.payload);
+                link::append_multicast(per_shard_[s], r.tunnel, multicast_ctxs_[s], r.payload);
                 multicast_ctxs_[s].clear();
             }
         }
@@ -105,9 +108,9 @@ void gateway_link::on_batch(std::uint64_t sid, std::span<const char> batch)
     std::size_t skipped = 0;
     try
     {
-        skipped = slink::for_each_record(batch, handle);
+        skipped = link::for_each_record(batch, handle);
     }
-    catch (const slink::protocol_error&)
+    catch (const link::protocol_error&)
     {
         // The records before the bad one are delivered (record.h). The hub logs the error.
         // 잘못된 레코드 앞의 레코드는 전달한다(record.h). 오류는 hub가 로그한다.
@@ -144,3 +147,5 @@ void gateway_link::post_batches(std::uint64_t sid)
         per_shard_[s] = {};
     }
 }
+
+} // namespace wirecore

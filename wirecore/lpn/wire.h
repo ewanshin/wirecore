@@ -12,7 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace lpn
+namespace wirecore::lpn
 {
 
 // L2 type_ : what the packet does. 0 is never sent. Unknown values are ignored by the receiver,
@@ -127,4 +127,4 @@ inline std::uint64_t get_u64(const char* p)
     return (static_cast<std::uint64_t>(get_u32(p)) << 32) | get_u32(p + 4);
 }
 
-} // namespace lpn
+} // namespace wirecore::lpn

@@ -23,7 +23,7 @@
 #include <spdlog/sinks/daily_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 
-namespace nslog
+namespace wirecore::logging
 {
 
 namespace
@@ -131,7 +131,7 @@ bool logger::start(const configuration& conf)
     }
     catch (const std::exception& e)
     {
-        std::fprintf(stderr, "[nslog] cannot start logger '%s': %s\n", conf.module_name.c_str(), e.what());
+        std::fprintf(stderr, "[logger] cannot start logger '%s': %s\n", conf.module_name.c_str(), e.what());
         return false;
     }
 
@@ -193,4 +193,4 @@ void logger::write(level lv, const std::string& message)
         async_logger_->log(to_spdlog(lv), message);
 }
 
-} // namespace nslog
+} // namespace wirecore::logging

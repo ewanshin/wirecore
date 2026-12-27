@@ -47,7 +47,7 @@ class thread_pool;
 }
 } // namespace spdlog
 
-namespace nslog
+namespace wirecore::logging
 {
 
 enum class level : int
@@ -163,4 +163,4 @@ private:
     std::shared_ptr<spdlog::async_logger> async_logger_;
 };
 
-} // namespace nslog
+} // namespace wirecore::logging

@@ -30,8 +30,8 @@
 #include "wirecore/link/link_coalescer.h"
 #include "wirecore/link/link_hub.h"
 #include "wirecore/link/link_sender.h"
-#include "wirecore/logging/server_log.h"
 #include "wirecore/link/record.h"
+#include "wirecore/logging/server_log.h"
 #include "wirecore/lpn/sid.h"
 #include "wirecore/testing/test_support.h"
 
@@ -45,6 +45,8 @@
         }                                                                                                              \
     }                                                                                                                  \
     while (0)
+
+using namespace wirecore;
 
 namespace
 {
@@ -107,84 +109,84 @@ std::uint64_t example_sid()
 void test_record_bytes()
 {
     std::vector<char> data;
-    slink::append_client(data, slink::control::data, 11, 7, PAYLOAD);
+    link::append_client(data, link::control::data, 11, 7, PAYLOAD);
     CHECK(data ==
           bytes({0x00, 0x00, 0x00, 0x0C, 0x03, 0x0B, 0x00, 0x00, 0x00, 0x07, 0x87, 0x29, 0x27, 0xDF, 0x0A, 0x00}));
 
     std::vector<char> multicast;
     const std::uint32_t ctxs[] = {7, 9};
-    slink::append_multicast(multicast, 11, ctxs, PAYLOAD);
+    link::append_multicast(multicast, 11, ctxs, PAYLOAD);
     CHECK(multicast == bytes({0x00, 0x00, 0x00, 0x12, 0x10, 0x0B, 0x00, 0x02, 0x00, 0x00, 0x00,
                               0x07, 0x00, 0x00, 0x00, 0x09, 0x87, 0x29, 0x27, 0xDF, 0x0A, 0x00}));
 
     std::vector<char> keepalive;
-    slink::append_client(keepalive, slink::control::keepalive, 11, 7);
+    link::append_client(keepalive, link::control::keepalive, 11, 7);
     CHECK(keepalive == bytes({0x00, 0x00, 0x00, 0x06, 0x06, 0x0B, 0x00, 0x00, 0x00, 0x07}));
 
     // The other controls without a body, tunnel 11, ctx 7: CONNECT 01, DISCONNECT 02, FAILED 04, CLOSE 11.
     // 본문이 없는 나머지 control, 터널 11, ctx 7: CONNECT 01, DISCONNECT 02, FAILED 04, CLOSE 11.
-    auto bodiless = [](slink::control c)
+    auto bodiless = [](link::control c)
     {
         std::vector<char> out;
-        slink::append_client(out, c, 11, 7);
+        link::append_client(out, c, 11, 7);
         return out;
     };
-    CHECK(bodiless(slink::control::connect) == bytes({0x00, 0x00, 0x00, 0x06, 0x01, 0x0B, 0x00, 0x00, 0x00, 0x07}));
-    CHECK(bodiless(slink::control::disconnect) == bytes({0x00, 0x00, 0x00, 0x06, 0x02, 0x0B, 0x00, 0x00, 0x00, 0x07}));
-    CHECK(bodiless(slink::control::failed) == bytes({0x00, 0x00, 0x00, 0x06, 0x04, 0x0B, 0x00, 0x00, 0x00, 0x07}));
-    CHECK(bodiless(slink::control::close) == bytes({0x00, 0x00, 0x00, 0x06, 0x11, 0x0B, 0x00, 0x00, 0x00, 0x07}));
+    CHECK(bodiless(link::control::connect) == bytes({0x00, 0x00, 0x00, 0x06, 0x01, 0x0B, 0x00, 0x00, 0x00, 0x07}));
+    CHECK(bodiless(link::control::disconnect) == bytes({0x00, 0x00, 0x00, 0x06, 0x02, 0x0B, 0x00, 0x00, 0x00, 0x07}));
+    CHECK(bodiless(link::control::failed) == bytes({0x00, 0x00, 0x00, 0x06, 0x04, 0x0B, 0x00, 0x00, 0x00, 0x07}));
+    CHECK(bodiless(link::control::close) == bytes({0x00, 0x00, 0x00, 0x06, 0x11, 0x0B, 0x00, 0x00, 0x00, 0x07}));
 
     // client_record_size is what append_client adds.
     // client_record_size는 append_client가 더하는 바이트 수다.
-    static_assert(slink::client_record_size(0) == 10);
-    CHECK(data.size() == slink::client_record_size(PAYLOAD.size()));
-    CHECK(keepalive.size() == slink::client_record_size(0));
+    static_assert(link::client_record_size(0) == 10);
+    CHECK(data.size() == link::client_record_size(PAYLOAD.size()));
+    CHECK(keepalive.size() == link::client_record_size(0));
     // multicast_record_size is what append_multicast adds.
     // multicast_record_size는 append_multicast가 더하는 바이트 수다.
-    static_assert(slink::multicast_record_size(1, 0) == 12);
-    CHECK(multicast.size() == slink::multicast_record_size(2, PAYLOAD.size()));
+    static_assert(link::multicast_record_size(1, 0) == 12);
+    CHECK(multicast.size() == link::multicast_record_size(2, PAYLOAD.size()));
 }
 
 void test_record_roundtrip()
 {
     std::vector<char> batch;
-    slink::append_client(batch, slink::control::data, 11, 7, PAYLOAD);
+    link::append_client(batch, link::control::data, 11, 7, PAYLOAD);
     const std::uint32_t ctxs[] = {7, 9};
-    slink::append_multicast(batch, 11, ctxs, PAYLOAD);
-    slink::append_client(batch, slink::control::keepalive, 11, 7);
+    link::append_multicast(batch, 11, ctxs, PAYLOAD);
+    link::append_client(batch, link::control::keepalive, 11, 7);
 
     int seen = 0;
-    const auto skipped = slink::for_each_record(batch,
-                                                [&](const slink::record& r)
-                                                {
-                                                    const std::vector<char> payload(r.payload.begin(), r.payload.end());
-                                                    switch (seen++)
-                                                    {
-                                                    case 0:
-                                                    {
-                                                        CHECK(r.c == slink::control::data);
-                                                        CHECK(r.tunnel == 11 && r.ctx == 7);
-                                                        CHECK(payload == PAYLOAD);
-                                                        break;
-                                                    }
-                                                    case 1:
-                                                    {
-                                                        CHECK(r.c == slink::control::multicast);
-                                                        CHECK(r.tunnel == 11 && r.count == 2);
-                                                        CHECK(r.multicast_ctx(0) == 7);
-                                                        CHECK(r.multicast_ctx(1) == 9);
-                                                        CHECK(payload == PAYLOAD);
-                                                        break;
-                                                    }
-                                                    default:
-                                                    {
-                                                        CHECK(r.c == slink::control::keepalive);
-                                                        CHECK(r.tunnel == 11 && r.ctx == 7);
-                                                        CHECK(payload.empty());
-                                                        break;
-                                                    }
-                                                    }
-                                                });
+    const auto skipped = link::for_each_record(batch,
+                                               [&](const link::record& r)
+                                               {
+                                                   const std::vector<char> payload(r.payload.begin(), r.payload.end());
+                                                   switch (seen++)
+                                                   {
+                                                   case 0:
+                                                   {
+                                                       CHECK(r.c == link::control::data);
+                                                       CHECK(r.tunnel == 11 && r.ctx == 7);
+                                                       CHECK(payload == PAYLOAD);
+                                                       break;
+                                                   }
+                                                   case 1:
+                                                   {
+                                                       CHECK(r.c == link::control::multicast);
+                                                       CHECK(r.tunnel == 11 && r.count == 2);
+                                                       CHECK(r.multicast_ctx(0) == 7);
+                                                       CHECK(r.multicast_ctx(1) == 9);
+                                                       CHECK(payload == PAYLOAD);
+                                                       break;
+                                                   }
+                                                   default:
+                                                   {
+                                                       CHECK(r.c == link::control::keepalive);
+                                                       CHECK(r.tunnel == 11 && r.ctx == 7);
+                                                       CHECK(payload.empty());
+                                                       break;
+                                                   }
+                                                   }
+                                               });
     CHECK(seen == 3);
     CHECK(skipped == 0);
 }
@@ -193,12 +195,12 @@ bool is_protocol_error(const std::vector<char>& batch)
 {
     try
     {
-        slink::for_each_record(batch,
-                               [](const slink::record&)
-                               {
-                               });
+        link::for_each_record(batch,
+                              [](const link::record&)
+                              {
+                              });
     }
-    catch (const slink::protocol_error&)
+    catch (const link::protocol_error&)
     {
         return true;
     }
@@ -240,35 +242,35 @@ void test_record_errors()
     // An unknown control skips only that record: 99, and 32, which no record uses.
     // 모르는 control은 그 레코드만 건너뛴다: 99, 그리고 어느 레코드도 쓰지 않는 32.
     std::vector<char> batch = bytes({0x00, 0x00, 0x00, 0x02, 99, 0x00, 0x00, 0x00, 0x00, 0x01, 0x20});
-    slink::append_client(batch, slink::control::data, 11, 7, PAYLOAD);
+    link::append_client(batch, link::control::data, 11, 7, PAYLOAD);
     int calls = 0;
-    const auto skipped = slink::for_each_record(batch,
-                                                [&](const slink::record& r)
-                                                {
-                                                    CHECK(r.c == slink::control::data);
-                                                    ++calls;
-                                                });
+    const auto skipped = link::for_each_record(batch,
+                                               [&](const link::record& r)
+                                               {
+                                                   CHECK(r.c == link::control::data);
+                                                   ++calls;
+                                               });
     CHECK(calls == 1);
     CHECK(skipped == 2);
 
     // The records before a bad one are delivered before the throw: echo_service and gateway_link rely on it.
     // 잘못된 레코드 앞의 레코드는 throw 전에 전달된다. echo_service와 gateway_link가 이것에 기댄다.
     std::vector<char> good_then_bad;
-    slink::append_client(good_then_bad, slink::control::data, 11, 7, PAYLOAD);
-    slink::append_client(good_then_bad, slink::control::keepalive, 11, 8);
+    link::append_client(good_then_bad, link::control::data, 11, 7, PAYLOAD);
+    link::append_client(good_then_bad, link::control::keepalive, 11, 8);
     const std::vector<char> past_end = bytes({0x00, 0x00, 0x00, 0x07, 0x03, 0x0B, 0x00});
     good_then_bad.insert(good_then_bad.end(), past_end.begin(), past_end.end());
     std::vector<std::uint32_t> delivered;
     bool threw = false;
     try
     {
-        slink::for_each_record(good_then_bad,
-                               [&](const slink::record& r)
-                               {
-                                   delivered.push_back(r.ctx);
-                               });
+        link::for_each_record(good_then_bad,
+                              [&](const link::record& r)
+                              {
+                                  delivered.push_back(r.ctx);
+                              });
     }
-    catch (const slink::protocol_error&)
+    catch (const link::protocol_error&)
     {
         threw = true;
     }
@@ -279,57 +281,57 @@ void test_record_errors()
     CHECK(is_invalid_argument(
         [&]
         {
-            slink::append_client(out, static_cast<slink::control>(32), 11, 7);
+            link::append_client(out, static_cast<link::control>(32), 11, 7);
         }));
     CHECK(is_invalid_argument(
         [&]
         {
-            slink::append_client(out, slink::control::multicast, 11, 7);
+            link::append_client(out, link::control::multicast, 11, 7);
         }));
     CHECK(is_invalid_argument(
         [&]
         {
-            slink::append_multicast(out, 11, {}, PAYLOAD);
+            link::append_multicast(out, 11, {}, PAYLOAD);
         }));
-    const std::vector<std::uint32_t> too_many(slink::MAX_MULTICAST + 1u, 1);
+    const std::vector<std::uint32_t> too_many(link::MAX_MULTICAST + 1u, 1);
     CHECK(is_invalid_argument(
         [&]
         {
-            slink::append_multicast(out, 11, too_many, PAYLOAD);
+            link::append_multicast(out, 11, too_many, PAYLOAD);
         }));
     CHECK(out.empty());
 }
 
 void test_routing_id()
 {
-    const auto id = slink::routing_id(example_sid());
+    const auto id = link::routing_id(example_sid());
     CHECK(std::vector<char>(id.begin(), id.end()) == bytes({0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01}));
-    CHECK(slink::routing_id_sid(id) == example_sid());
+    CHECK(link::routing_id_sid(id) == example_sid());
     // ZeroMQ makes up a 5-byte id for a peer that sets none.
     // id를 정하지 않은 상대에게 ZeroMQ는 5바이트 id를 만든다.
-    CHECK(!slink::routing_id_sid(bytes({0x00, 0x6B, 0x8B, 0x45, 0x67})).has_value());
+    CHECK(!link::routing_id_sid(bytes({0x00, 0x6B, 0x8B, 0x45, 0x67})).has_value());
 }
 
 void test_classify_message()
 {
-    using slink::message_kind;
-    static_assert(slink::PING_BYTE == 0x00 && slink::PONG_BYTE == 0x01 && slink::MIN_BATCH_MESSAGE_SIZE == 5);
+    using link::message_kind;
+    static_assert(link::PING_BYTE == 0x00 && link::PONG_BYTE == 0x01 && link::MIN_BATCH_MESSAGE_SIZE == 5);
 
-    CHECK(slink::classify_message({}) == message_kind::connection_notice);
-    CHECK(slink::classify_message(bytes({0x00})) == message_kind::ping);
-    CHECK(slink::classify_message(bytes({0x01})) == message_kind::pong);
-    CHECK(slink::classify_message(bytes({0x02})) == message_kind::malformed);
-    CHECK(slink::classify_message(bytes({0xFF})) == message_kind::malformed);
-    CHECK(slink::classify_message(bytes({0x00, 0x00})) == message_kind::malformed);
-    CHECK(slink::classify_message(bytes({0x00, 0x00, 0x00})) == message_kind::malformed);
-    CHECK(slink::classify_message(bytes({0x00, 0x00, 0x00, 0x01})) == message_kind::malformed);
+    CHECK(link::classify_message({}) == message_kind::connection_notice);
+    CHECK(link::classify_message(bytes({0x00})) == message_kind::ping);
+    CHECK(link::classify_message(bytes({0x01})) == message_kind::pong);
+    CHECK(link::classify_message(bytes({0x02})) == message_kind::malformed);
+    CHECK(link::classify_message(bytes({0xFF})) == message_kind::malformed);
+    CHECK(link::classify_message(bytes({0x00, 0x00})) == message_kind::malformed);
+    CHECK(link::classify_message(bytes({0x00, 0x00, 0x00})) == message_kind::malformed);
+    CHECK(link::classify_message(bytes({0x00, 0x00, 0x00, 0x01})) == message_kind::malformed);
 
     std::vector<char> data;
-    slink::append_client(data, slink::control::data, 11, 7, PAYLOAD);
-    CHECK(slink::classify_message(data) == message_kind::batch);
+    link::append_client(data, link::control::data, 11, 7, PAYLOAD);
+    CHECK(link::classify_message(data) == message_kind::batch);
     // A batch is only sized here; its records are checked later.
     // 묶음은 여기서 크기만 본다. 레코드는 나중에 검사한다.
-    CHECK(slink::classify_message(bytes({0x00, 0x00, 0x00, 0x01, 0x03})) == message_kind::batch);
+    CHECK(link::classify_message(bytes({0x00, 0x00, 0x00, 0x01, 0x03})) == message_kind::batch);
 }
 
 // ---- link_coalescer ----
@@ -367,12 +369,12 @@ void test_coalescer_large_batch_alone()
 {
     link_coalescer c;
     c.add(1, 0, 10);
-    c.add(1, 1, slink::MAX_BATCH_BYTES + 1);
+    c.add(1, 1, link::MAX_BATCH_BYTES + 1);
     c.add(1, 2, 10);
     const auto groups = c.take();
     CHECK(groups.size() == 3);
     CHECK(groups[0].items == indices({0}) && groups[0].bytes == 10);
-    CHECK(groups[1].items == indices({1}) && groups[1].bytes == slink::MAX_BATCH_BYTES + 1);
+    CHECK(groups[1].items == indices({1}) && groups[1].bytes == link::MAX_BATCH_BYTES + 1);
     CHECK(groups[2].items == indices({2}) && groups[2].bytes == 10);
 }
 
@@ -394,7 +396,7 @@ void test_coalescer_drop_peer()
     link_coalescer c;
     c.add(1, 0, 10);
     c.add(2, 1, 10);
-    c.add(1, 2, slink::MAX_BATCH_BYTES); // closes peer 1's first group / 상대 1의 첫 묶음을 닫는다
+    c.add(1, 2, link::MAX_BATCH_BYTES); // closes peer 1's first group / 상대 1의 첫 묶음을 닫는다
     c.add(1, 3, 10);
     c.drop(1);
     const auto groups = c.take();
@@ -506,10 +508,10 @@ public:
     {
         // Parsed as a real handler does: a broken batch throws protocol_error to the hub.
         // 실제 handler처럼 파싱한다. 망가진 묶음은 hub에 protocol_error를 던진다.
-        slink::for_each_record(batch,
-                               [](const slink::record&)
-                               {
-                               });
+        link::for_each_record(batch,
+                              [](const link::record&)
+                              {
+                              });
         {
             std::lock_guard lock(mutex_);
             batches_.push_back({sid, std::vector<char>(batch.begin(), batch.end())});
@@ -616,12 +618,12 @@ bool both_up(const running_hub& a, const running_hub& b)
 std::vector<char> data_batch()
 {
     std::vector<char> data;
-    slink::append_client(data, slink::control::data, 11, 7, PAYLOAD);
+    link::append_client(data, link::control::data, 11, 7, PAYLOAD);
     return data;
 }
 
-const std::vector<char> PING = {slink::PING_BYTE};
-const std::vector<char> PONG = {slink::PONG_BYTE};
+const std::vector<char> PING = {link::PING_BYTE};
+const std::vector<char> PONG = {link::PONG_BYTE};
 
 void test_hub_connect()
 {
@@ -663,8 +665,8 @@ void test_hub_batch()
     CHECK(both_up(router, dealer));
 
     std::vector<char> batch;
-    slink::append_client(batch, slink::control::data, 11, 7, PAYLOAD);
-    slink::append_client(batch, slink::control::keepalive, 11, 8);
+    link::append_client(batch, link::control::data, 11, 7, PAYLOAD);
+    link::append_client(batch, link::control::keepalive, 11, 8);
     const std::vector<char> small = batch;
     const std::uint32_t generation = dealer.handler.generation();
     CHECK(generation == 1);
@@ -673,8 +675,8 @@ void test_hub_batch()
     // MAX_BATCH_BYTES is where a sender flushes, not a cap: a bigger batch is carried whole.
     // MAX_BATCH_BYTES는 송신자가 내보내는 크기이지 상한이 아니다. 더 큰 묶음도 통째로 간다.
     std::vector<char> big;
-    const std::vector<char> filler(slink::MAX_BATCH_BYTES, 'x');
-    slink::append_client(big, slink::control::data, 11, 7, filler);
+    const std::vector<char> filler(link::MAX_BATCH_BYTES, 'x');
+    link::append_client(big, link::control::data, 11, 7, filler);
     const std::vector<char> big_copy = big;
     sender.send(ROUTER_SID, generation, std::move(big));
     sender.send(ROUTER_SID, generation, {}); // not sent / 보내지 않는다
@@ -749,7 +751,7 @@ struct raw_dealer
         CHECK(socket != nullptr);
         if (with_routing_id)
         {
-            const auto id = slink::routing_id(GATEWAY_SID);
+            const auto id = link::routing_id(GATEWAY_SID);
             CHECK(zmq_setsockopt(socket, ZMQ_ROUTING_ID, id.data(), id.size()) == 0);
         }
         const int one = 1;
@@ -985,7 +987,7 @@ void test_hub_overflow()
     running_hub router(std::move(o));
     const std::vector<char> filler(64 * 1024, 'x');
     std::vector<char> big;
-    slink::append_client(big, slink::control::data, 11, 7, filler);
+    link::append_client(big, link::control::data, 11, 7, filler);
     std::atomic<bool> refused{false};
     std::atomic<int> sent{0};
     // In one tick, until a send is refused: no PING can be refused first. Bounded at 8192 sends.
@@ -1112,7 +1114,7 @@ void test_hub_dealer_reconnect()
     // The gateway's DEALER sends a connection notice under its sid, and comes up from the backend's.
     // gateway의 DEALER는 자기 sid로 연결 알림을 보내고, 뒷단의 연결 알림으로 살아난다.
     CHECK(backend.next_message().empty());
-    CHECK(slink::routing_id_sid(backend.gateway_id) == GATEWAY_SID);
+    CHECK(link::routing_id_sid(backend.gateway_id) == GATEWAY_SID);
     CHECK(wait_until(
         [&]
         {
@@ -1157,7 +1159,7 @@ void test_hub_dealer_reconnect()
         },
         TEST_DEAD + 300ms));
     backend.next_notice();
-    CHECK(slink::routing_id_sid(backend.gateway_id) == GATEWAY_SID);
+    CHECK(link::routing_id_sid(backend.gateway_id) == GATEWAY_SID);
     CHECK(wait_until(
         [&]
         {
@@ -1185,7 +1187,7 @@ void test_hub_generation()
         CHECK(both_up(router, dealer));
         CHECK(router.handler.generation() == 1);
         std::vector<char> stale;
-        slink::append_client(stale, slink::control::keepalive, 11, 9);
+        link::append_client(stale, link::control::keepalive, 11, 9);
         sender.send(GATEWAY_SID, 0, std::move(stale));
         sender.send(GATEWAY_SID, 1, data_batch());
         CHECK(wait_until(
@@ -1226,7 +1228,7 @@ void test_hub_generation()
         {
             m = backend.next_message();
         }
-        while (m.size() < slink::MIN_BATCH_MESSAGE_SIZE);
+        while (m.size() < link::MIN_BATCH_MESSAGE_SIZE);
         return m;
     };
     sender.send(ROUTER_SID, 1, data_batch());
@@ -1241,7 +1243,7 @@ void test_hub_generation()
         2000ms));
     CHECK(gateway.handler.generation() == 2);
     std::vector<char> current;
-    slink::append_client(current, slink::control::keepalive, 11, 9);
+    link::append_client(current, link::control::keepalive, 11, 9);
     sender.send(ROUTER_SID, 1, data_batch());
     sender.send(ROUTER_SID, 2, std::vector<char>(current));
     CHECK(next_batch() == current);
@@ -1272,7 +1274,7 @@ void test_link_stats_counts()
     {
         std::vector<char> batch;
         const std::vector<char> payload(i + 1, 'x');
-        slink::append_client(batch, slink::control::data, 11, 7, payload);
+        link::append_client(batch, link::control::data, 11, 7, payload);
         total += batch.size();
         sender.send(ROUTER_SID, generation, std::move(batch));
     }
@@ -1323,14 +1325,14 @@ void test_link_coalesced_order()
     std::atomic<bool> in_order{true};
     router.handler.batch_hook = [&](link_hub&, std::uint64_t, std::span<const char> batch)
     {
-        slink::for_each_record(batch,
-                               [&](const slink::record& r)
-                               {
-                                   const bool ok = r.c == slink::control::data && r.payload.size() == 4 &&
-                                                   lpn::get_u32(r.payload.data()) == next;
-                                   in_order = in_order && ok;
-                                   ++next;
-                               });
+        link::for_each_record(batch,
+                              [&](const link::record& r)
+                              {
+                                  const bool ok = r.c == link::control::data && r.payload.size() == 4 &&
+                                                  lpn::get_u32(r.payload.data()) == next;
+                                  in_order = in_order && ok;
+                                  ++next;
+                              });
     };
     router.start();
     running_hub dealer(dealer_options(router.hub.bound_port()));
@@ -1355,7 +1357,7 @@ void test_link_coalesced_order()
         std::vector<char> payload(4);
         lpn::put_u32(payload.data(), seq);
         std::vector<char> batch;
-        slink::append_client(batch, slink::control::data, 11, 7, payload);
+        link::append_client(batch, link::control::data, 11, 7, payload);
         sender.send(ROUTER_SID, generation, std::move(batch));
     };
     hold = true;
@@ -1744,12 +1746,12 @@ void test_hub_router_listens_until_exit()
 
 int main(int argc, char** argv)
 {
-    test_support::init();
+    wirecore::testing::init();
     const bool verbose = argc > 1 && std::string(argv[1]) == "--verbose";
     if (verbose)
     {
-        nslog::configuration conf;
-        conf.log_level = nslog::level::debug;
+        logging::configuration conf;
+        conf.log_level = logging::level::debug;
         conf.module_name = "link_test";
         server_log.start(conf);
     }

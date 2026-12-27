@@ -18,7 +18,7 @@
 #include "wirecore/lpn/frame.h"
 #include "wirecore/lpn/wire.h"
 
-namespace lpn
+namespace wirecore::lpn
 {
 
 inline constexpr std::size_t MSGID_SIZE = 4;
@@ -72,4 +72,4 @@ inline std::vector<char> encode_message(const google::protobuf::Message& m)
     return out;
 }
 
-} // namespace lpn
+} // namespace wirecore::lpn

@@ -8,7 +8,7 @@
 
 #include <asio.hpp>
 
-namespace netsys
+namespace wirecore
 {
 
 // Call after open() and before bind(). On every OS a bind to the same address and port another process
@@ -35,4 +35,4 @@ inline void set_listen_options(asio::ip::tcp::acceptor& acceptor)
 #endif
 }
 
-} // namespace netsys
+} // namespace wirecore

@@ -4,6 +4,9 @@
 
 #include "wirecore/logging/server_log.h"
 
+namespace wirecore
+{
+
 void stop_signal::install()
 {
     signals_.emplace(io_, SIGINT, SIGTERM);
@@ -29,3 +32,5 @@ void stop_signal::reset()
 {
     signals_.reset();
 }
+
+} // namespace wirecore

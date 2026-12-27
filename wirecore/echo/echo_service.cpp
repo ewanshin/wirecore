@@ -5,8 +5,11 @@
 #include <tuple>
 
 #include "wirecore/backend/backend_shard.h"
-#include "wirecore/logging/server_log.h"
 #include "wirecore/link/wire.h"
+#include "wirecore/logging/server_log.h"
+
+namespace wirecore
+{
 
 namespace
 {
@@ -20,7 +23,7 @@ bool member_before(const session_key& a, const session_key& b)
 
 } // namespace
 
-echo_options read_echo_options(const config::echo_config& c, std::vector<std::string>& problems)
+echo_options read_echo_options(const wirecore::config::echo_config& c, std::vector<std::string>& problems)
 {
     echo_options out;
     if (c.has_mode())
@@ -42,9 +45,9 @@ echo_options read_echo_options(const config::echo_config& c, std::vector<std::st
             problems.push_back("mode: expected echo|sink|multicast, got '" + c.mode() + "'");
         }
     }
-    if (c.group_size() > slink::MAX_MULTICAST)
+    if (c.group_size() > link::MAX_MULTICAST)
     {
-        problems.push_back("group_size: must be 1.." + std::to_string(slink::MAX_MULTICAST) + ", got " +
+        problems.push_back("group_size: must be 1.." + std::to_string(link::MAX_MULTICAST) + ", got " +
                            std::to_string(c.group_size()));
     }
     else if (c.group_size() != 0)
@@ -144,3 +147,5 @@ void echo_service::send_to_group(backend_shard& shard, const group& g, std::span
         shard.send_multicast(first.gateway, first.tunnel, ctxs_, payload);
     }
 }
+
+} // namespace wirecore

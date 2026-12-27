@@ -5,9 +5,12 @@
 #include <string>
 #include <utility>
 
-#include "wirecore/logging/server_log.h"
 #include "wirecore/link/wire.h"
+#include "wirecore/logging/server_log.h"
 #include "wirecore/lpn/sid.h"
+
+namespace wirecore
+{
 
 namespace
 {
@@ -59,18 +62,18 @@ void backend_shard::on_link_batch(std::uint64_t gateway, std::span<const char> b
     std::optional<std::string> bad;
     try
     {
-        slink::for_each_record(batch,
-                               [&](const slink::record& r)
-                               {
-                                   parsed_.push_back(r);
-                               });
+        link::for_each_record(batch,
+                              [&](const link::record& r)
+                              {
+                                  parsed_.push_back(r);
+                              });
     }
-    catch (const slink::protocol_error& e)
+    catch (const link::protocol_error& e)
     {
         bad = e.what();
     }
     stats_.records_in += parsed_.size();
-    for (const slink::record& r : parsed_)
+    for (const link::record& r : parsed_)
     {
         on_record(gateway, r);
     }
@@ -82,17 +85,17 @@ void backend_shard::on_link_batch(std::uint64_t gateway, std::span<const char> b
     }
 }
 
-void backend_shard::on_record(std::uint64_t gateway, const slink::record& r)
+void backend_shard::on_record(std::uint64_t gateway, const link::record& r)
 {
     const session_key k{gateway, r.tunnel, r.ctx};
     switch (r.c)
     {
-    case slink::control::connect:
+    case link::control::connect:
     {
         open(k);
         break;
     }
-    case slink::control::data:
+    case link::control::data:
     {
         if (std::unique_ptr<service_session>* s = sessions_.find(k))
         {
@@ -100,19 +103,19 @@ void backend_shard::on_record(std::uint64_t gateway, const slink::record& r)
         }
         else
         {
-            reply(k, slink::control::disconnect);
+            reply(k, link::control::disconnect);
         }
         break;
     }
-    case slink::control::keepalive:
+    case link::control::keepalive:
     {
         if (sessions_.find(k) == nullptr)
         {
-            reply(k, slink::control::disconnect);
+            reply(k, link::control::disconnect);
         }
         break;
     }
-    case slink::control::disconnect:
+    case link::control::disconnect:
     {
         end(k, close_reason::disconnect);
         break;
@@ -136,7 +139,7 @@ void backend_shard::on_record(std::uint64_t gateway, const slink::record& r)
 void backend_shard::open(const session_key& k)
 {
     end(k, close_reason::replaced);
-    reply(k, slink::control::connect);
+    reply(k, link::control::connect);
     sessions_.open(k);
     count_changed();
     std::unique_ptr<service_session> made = service_->on_open(*this, k);
@@ -164,7 +167,7 @@ bool backend_shard::end(const session_key& k, close_reason why)
 
 void backend_shard::send_data(const session_key& k, std::span<const char> payload)
 {
-    reply(k, slink::control::data, payload);
+    reply(k, link::control::data, payload);
 }
 
 void backend_shard::send_multicast(std::uint64_t gateway, std::uint8_t tunnel, std::span<const std::uint32_t> ctxs,
@@ -172,15 +175,14 @@ void backend_shard::send_multicast(std::uint64_t gateway, std::uint8_t tunnel, s
 {
     while (!ctxs.empty())
     {
-        const std::span<const std::uint32_t> part =
-            ctxs.first(std::min<std::size_t>(ctxs.size(), slink::MAX_MULTICAST));
+        const std::span<const std::uint32_t> part = ctxs.first(std::min<std::size_t>(ctxs.size(), link::MAX_MULTICAST));
         ctxs = ctxs.subspan(part.size());
-        gateway_state* g = batch_for(gateway, slink::multicast_record_size(part.size(), payload.size()));
+        gateway_state* g = batch_for(gateway, link::multicast_record_size(part.size(), payload.size()));
         if (g == nullptr)
         {
             return;
         }
-        slink::append_multicast(g->batch, tunnel, part, payload);
+        link::append_multicast(g->batch, tunnel, part, payload);
         appended(gateway, *g);
     }
 }
@@ -191,7 +193,7 @@ void backend_shard::close_session(const session_key& k)
     {
         return;
     }
-    reply(k, slink::control::close);
+    reply(k, link::control::close);
     end(k, close_reason::closed_by_service);
 }
 
@@ -201,20 +203,20 @@ void backend_shard::disconnect_session(const session_key& k)
     {
         return;
     }
-    reply(k, slink::control::disconnect);
+    reply(k, link::control::disconnect);
     end(k, close_reason::closed_by_service);
 }
 
 // ---- batches to the gateways ----
 
-void backend_shard::reply(const session_key& k, slink::control c, std::span<const char> payload)
+void backend_shard::reply(const session_key& k, link::control c, std::span<const char> payload)
 {
-    gateway_state* g = batch_for(k.gateway, slink::client_record_size(payload.size()));
+    gateway_state* g = batch_for(k.gateway, link::client_record_size(payload.size()));
     if (g == nullptr)
     {
         return;
     }
-    slink::append_client(g->batch, c, k.tunnel, k.ctx, payload);
+    link::append_client(g->batch, c, k.tunnel, k.ctx, payload);
     appended(k.gateway, *g);
 }
 
@@ -240,7 +242,7 @@ backend_shard::gateway_state* backend_shard::batch_for(std::uint64_t gateway, st
         return nullptr;
     }
     gateway_state& g = it->second;
-    if (!g.batch.empty() && g.batch.size() + size > slink::MAX_BATCH_BYTES)
+    if (!g.batch.empty() && g.batch.size() + size > link::MAX_BATCH_BYTES)
     {
         send_batch(gateway, g);
     }
@@ -250,7 +252,7 @@ backend_shard::gateway_state* backend_shard::batch_for(std::uint64_t gateway, st
 void backend_shard::appended(std::uint64_t gateway, gateway_state& g)
 {
     ++stats_.records_out;
-    if (g.batch.size() >= slink::MAX_BATCH_BYTES)
+    if (g.batch.size() >= link::MAX_BATCH_BYTES)
     {
         send_batch(gateway, g);
         return;
@@ -383,7 +385,7 @@ void backend_shard::expire()
     count_changed();
     for (auto& [k, s] : expired)
     {
-        reply(k, slink::control::disconnect);
+        reply(k, link::control::disconnect);
         service_->on_close(*this, k, s.get(), close_reason::timeout);
     }
     server_log.info("[backend] shard ", index_, ": ", expired.size(), " sessions timed out");
@@ -416,3 +418,5 @@ void backend_shard::close_all()
     io_.stop();
     server_log.debug("[backend] shard ", index_, ": stopped, closed ", all.size(), " sessions");
 }
+
+} // namespace wirecore

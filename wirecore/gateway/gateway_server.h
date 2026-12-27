@@ -12,13 +12,16 @@
 
 #include <asio.hpp>
 
+#include "wirecore/common/server_define.h"
 #include "wirecore/gateway/gateway_link.h"
 #include "wirecore/gateway/gateway_session.h"
 #include "wirecore/gateway/gateway_shard.h"
 #include "wirecore/link/link_hub.h"
 #include "wirecore/lpn/sid.h"
 #include "wirecore/lpn/wire.h"
-#include "wirecore/common/server_define.h"
+
+namespace wirecore
+{
 
 struct gateway_options
 {
@@ -174,3 +177,5 @@ private:
     // 다음에 accept할 세션의 라운드 로빈 위치. 샤드 0에서만 만진다
     std::size_t next_shard_ = 0;
 };
+
+} // namespace wirecore

@@ -1,5 +1,8 @@
 # Static library holding the code generated from the .proto files in this folder.
 # Generated sources live in the build tree and are never committed.
+#
+# 이 폴더의 .proto 파일에서 생성한 코드를 담는 정적 라이브러리다.
+# 생성된 소스는 빌드 트리에 있고 커밋하지 않는다.
 set(WIRECORE_PROTO_FILES
     base_config.proto
     echo_config.proto

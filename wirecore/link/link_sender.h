@@ -12,6 +12,9 @@
 #include <cstdint>
 #include <vector>
 
+namespace wirecore
+{
+
 class link_hub;
 
 class link_sender
@@ -46,3 +49,5 @@ private:
 
     void* socket_ = nullptr; // inproc PUSH, owned by the hub / inproc PUSH, hub가 가진다
 };
+
+} // namespace wirecore

@@ -15,7 +15,7 @@ add_custom_command(
 # wire_test.vcxproj처럼 wire_test에 바로 컴파일한다.
 add_executable(wire_test wire_test.cpp ${_gen_dir}/wire_test.pb.cc)
 target_include_directories(wire_test SYSTEM PRIVATE ${_gen_dir})
-target_link_libraries(wire_test PRIVATE wirecore_common wirecore_lpn wirecore_testing)
+target_link_libraries(wire_test PRIVATE wirecore_lpn wirecore_testing)
 add_test(NAME wire_test COMMAND wire_test)
 
 add_executable(link_test link_test.cpp)

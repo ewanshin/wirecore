@@ -16,6 +16,9 @@
 #include "wirecore/link/link_sender.h"
 #include "wirecore/link/record.h"
 
+namespace wirecore
+{
+
 // What one shard did, counted since it was constructed.
 // 샤드 하나가 한 일. 생성된 뒤로 센다.
 struct shard_stats
@@ -90,8 +93,8 @@ public:
     // k의 gateway로 갈 묶음에 k의 DATA 레코드를 덧붙인다. 묶음은 다음 flush에 간다. 살아 있지 않은 gateway로 가는
     // 레코드는 버린다.
     void send_data(const session_key& k, std::span<const char> payload);
-    // One MULTICAST record per slink::MAX_MULTICAST ctxs. ctxs ascending.
-    // slink::MAX_MULTICAST개의 ctx마다 MULTICAST 레코드 하나. ctx는 오름차순.
+    // One MULTICAST record per link::MAX_MULTICAST ctxs. ctxs ascending.
+    // link::MAX_MULTICAST개의 ctx마다 MULTICAST 레코드 하나. ctx는 오름차순.
     void send_multicast(std::uint64_t gateway, std::uint8_t tunnel, std::span<const std::uint32_t> ctxs,
                         std::span<const char> payload);
     // CLOSE record, then on_close(closed_by_service). Nothing if k is not open.
@@ -132,12 +135,12 @@ private:
         std::vector<char> batch;      // records waiting for the next flush / 다음 flush를 기다리는 레코드
     };
 
-    void on_record(std::uint64_t gateway, const slink::record& r);
+    void on_record(std::uint64_t gateway, const link::record& r);
     void open(const session_key& k);
     // Takes k out of the table, then calls on_close. False if k was not open.
     // k를 표에서 꺼낸 뒤 on_close를 부른다. k가 열려 있지 않았으면 false.
     bool end(const session_key& k, close_reason why);
-    void reply(const session_key& k, slink::control c, std::span<const char> payload = {});
+    void reply(const session_key& k, link::control c, std::span<const char> payload = {});
     // The batch of a gateway that is up with room for a record of `size` bytes, or nullptr.
     // 살아 있는 gateway의 묶음으로 `size`바이트 레코드가 들어갈 자리가 있는 것. 없으면 nullptr.
     gateway_state* batch_for(std::uint64_t gateway, std::size_t size);
@@ -170,5 +173,7 @@ private:
     std::size_t dropped_records_ = 0;
     // on_link_batch's parsed records, kept for their capacity; the spans point into that call's batch
     // on_link_batch가 파싱한 레코드. 용량을 다시 쓰려고 보관한다. span은 그 호출의 묶음 안을 가리킨다
-    std::vector<slink::record> parsed_;
+    std::vector<link::record> parsed_;
 };
+
+} // namespace wirecore

@@ -12,7 +12,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace utf8
+namespace wirecore::utf8
 {
 
 // Rejects truncated sequences, stray continuation bytes, overlong encodings, UTF-16 surrogates
@@ -75,4 +75,4 @@ constexpr bool is_valid(std::string_view s)
     return true;
 }
 
-} // namespace utf8
+} // namespace wirecore::utf8

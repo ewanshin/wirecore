@@ -27,12 +27,15 @@
 #include "wirecore/app/stop_signal.h"
 #include "wirecore/gateway/gateway_server.h"
 
+namespace wirecore
+{
+
 // The checked configuration. The command line's --ip and --sid are in `server`.
 // 검사를 마친 설정. 명령줄의 --ip와 --sid는 `server`에 있다.
 struct gateway_app_config
 {
     std::string config_path;
-    nslog::configuration log;
+    logging::configuration log;
     gateway_options server;
 };
 
@@ -88,3 +91,5 @@ private:
     stop_signal signal_;
     bool started_ = false;
 };
+
+} // namespace wirecore

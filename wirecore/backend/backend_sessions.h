@@ -16,6 +16,9 @@
 #include <utility>
 #include <vector>
 
+namespace wirecore
+{
+
 struct session_key
 {
     std::uint64_t gateway; // the gateway's sid / gateway의 sid
@@ -193,3 +196,5 @@ private:
     std::chrono::milliseconds timeout_;
     std::unordered_map<session_key, entry, session_key_hash> sessions_;
 };
+
+} // namespace wirecore

@@ -8,6 +8,9 @@
 
 #include "wirecore/logging/server_log.h"
 
+namespace wirecore
+{
+
 namespace
 {
 
@@ -73,3 +76,5 @@ void link_sender::send(std::uint64_t peer, std::uint32_t generation, std::vector
         zmq_msg_close(&message);
     }
 }
+
+} // namespace wirecore

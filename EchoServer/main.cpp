@@ -16,8 +16,8 @@
 #include <string>
 
 #include "wirecore/backend/backend_app.h"
-#include "wirecore/echo/echo_service.h"
 #include "wirecore/common/console.h"
+#include "wirecore/echo/echo_service.h"
 #include "echo_config.pb.h"
 
 namespace
@@ -25,16 +25,16 @@ namespace
 
 // The keys every backend has go back to backend_app; mode and group_size go to `echo`.
 // 모든 뒷단의 키는 backend_app에 돌려주고, mode와 group_size는 `echo`에 담는다.
-backend_file load_echo_file(const std::string& path, echo_options& echo)
+wirecore::backend_file load_echo_file(const std::string& path, wirecore::echo_options& echo)
 {
-    config::echo_config c;
-    read_config_file(path, c);
-    backend_file file{c.log(), c.link(), c.bind_port(), c.session_timeout_ms(), c.threads(), {}};
+    wirecore::config::echo_config c;
+    wirecore::read_config_file(path, c);
+    wirecore::backend_file file{c.log(), c.link(), c.bind_port(), c.session_timeout_ms(), c.threads(), {}};
     if (c.has_shard_hash())
     {
         file.shard_hash = c.shard_hash();
     }
-    echo = read_echo_options(c, file.problems);
+    echo = wirecore::read_echo_options(c, file.problems);
     return file;
 }
 
@@ -48,19 +48,21 @@ int exit_with(int code)
 
 int main(int argc, char* argv[])
 {
-    console::init_utf8_output();
-    console::utf8_args args(argc, argv);
+    wirecore::console::init_utf8_output();
+    wirecore::console::utf8_args args(argc, argv);
 
-    echo_options echo; // filled by the loader, before the services are made / 서비스를 만들기 전에 loader가 채운다
-    backend_app app(
+    // Filled by the loader, before the services are made.
+    // 서비스를 만들기 전에 loader가 채운다.
+    wirecore::echo_options echo;
+    wirecore::backend_app app(
         "EchoServer",
         [&echo](const std::string& path)
         {
             return load_echo_file(path, echo);
         },
-        [&echo](std::size_t shard_index, const backend_config&)
+        [&echo](std::size_t shard_index, const wirecore::backend_config&)
         {
-            return std::make_unique<echo_service>(echo.mode, echo.group_size, shard_index);
+            return std::make_unique<wirecore::echo_service>(echo.mode, echo.group_size, shard_index);
         },
         "            mode: what a DATA payload gets, echo (default), sink or multicast\n"
         "            group_size: sessions of one multicast group, 1..65535, default 100\n"

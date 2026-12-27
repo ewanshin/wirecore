@@ -16,6 +16,9 @@
 #include "wirecore/link/record.h"
 #include "wirecore/link/wire.h"
 
+namespace wirecore
+{
+
 class gateway_session;
 
 // What the sessions of one shard did on their client sockets, counted since the shard was constructed.
@@ -112,11 +115,11 @@ public:
     void want_flush(std::shared_ptr<gateway_session> s);
 
     // Shard thread only. Appends a client record to the batch for `backend`. The batch goes at the next flush, or at
-    // once when the record would take it past slink::MAX_BATCH_BYTES.
+    // once when the record would take it past link::MAX_BATCH_BYTES.
     //
     // 샤드 스레드 전용. `backend`로 갈 묶음에 클라이언트 레코드를 덧붙인다. 묶음은 다음 flush에, 그 레코드로
-    // slink::MAX_BATCH_BYTES를 넘게 되면 바로 간다.
-    void to_backend(std::uint64_t backend, slink::control c, std::uint8_t tunnel, std::uint32_t ctx,
+    // link::MAX_BATCH_BYTES를 넘게 되면 바로 간다.
+    void to_backend(std::uint64_t backend, link::control c, std::uint8_t tunnel, std::uint32_t ctx,
                     std::span<const char> payload = {});
 
     // Shard thread only. This shard's copy of the backend table.
@@ -174,8 +177,8 @@ private:
     void send_batch(std::uint64_t backend, std::vector<char>& batch);
     void drop_removed();
     std::uint32_t next_ctx();
-    void on_record(std::uint64_t backend, const slink::record& r);
-    void on_multicast(std::uint64_t backend, const slink::record& r);
+    void on_record(std::uint64_t backend, const link::record& r);
+    void on_multicast(std::uint64_t backend, const link::record& r);
 
     // concurrency hint 1: only one thread runs it
     // 동시성 힌트 1: 스레드 하나만 돌린다
@@ -204,3 +207,5 @@ private:
     std::unordered_map<std::uint64_t, std::uint32_t> generations_;
     gateway_shard_stats stats_;
 };
+
+} // namespace wirecore

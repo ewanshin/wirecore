@@ -5,7 +5,7 @@ syntax = "proto2";
 //
 // GatewayServer의 환경 파일이다. protobuf의 JsonStringToMessage로 JSON에서 읽는다. 모르는 키는 거부한다.
 // 서버의 신원(--ip, --sid)은 명령줄에서 오며 이 파일에서는 오지 않는다.
-package config;
+package wirecore.config;
 
 import "base_config.proto";
 

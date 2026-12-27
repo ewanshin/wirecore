@@ -14,8 +14,11 @@
 
 #include "wirecore/link/link_hub.h"
 #include "wirecore/logging/logger.h"
-#include "base_config.pb.h"
 #include "wirecore/lpn/sid.h"
+#include "base_config.pb.h"
+
+namespace wirecore
+{
 
 // A configuration problem the operator has to fix. The message names the value and the reason.
 // 운영자가 고쳐야 하는 설정 문제. 메시지는 값과 이유를 적는다.
@@ -59,8 +62,11 @@ std::string checked_ip(const std::string& ip, std::vector<std::string>& problems
 // Leaves `out` (the server's default) alone when `text` is empty.
 // `text`가 비어 있으면 `out`(서버의 기본값)을 그대로 둔다.
 void apply_sid(const std::string& text, lpn::sid& out, std::vector<std::string>& problems);
-void apply_log_section(const config::log_config& in, nslog::configuration& out, std::vector<std::string>& problems);
+void apply_log_section(const wirecore::config::log_config& in, logging::configuration& out,
+                       std::vector<std::string>& problems);
 // Only the timing and queue fields of `out`; self, role and the endpoints are the server's.
 // `out`의 시간과 큐 필드만 채운다. self, role, endpoint는 서버가 정한다.
-void apply_link_section(const config::link_config& in, link_options& out, std::vector<std::string>& problems);
+void apply_link_section(const wirecore::config::link_config& in, link_options& out, std::vector<std::string>& problems);
 void throw_if_problems(const std::vector<std::string>& problems);
+
+} // namespace wirecore

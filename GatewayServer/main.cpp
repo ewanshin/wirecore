@@ -11,8 +11,8 @@
 
 #include <iostream>
 
-#include "wirecore/gateway/gateway_app.h"
 #include "wirecore/common/console.h"
+#include "wirecore/gateway/gateway_app.h"
 
 namespace
 {
@@ -27,10 +27,10 @@ int exit_with(int code)
 
 int main(int argc, char* argv[])
 {
-    console::init_utf8_output();
-    console::utf8_args args(argc, argv);
+    wirecore::console::init_utf8_output();
+    wirecore::console::utf8_args args(argc, argv);
 
-    gateway_app app;
+    wirecore::gateway_app app;
     if (!app.pre_init_instance(args.argc(), args.argv()))
     {
         return exit_with(1);

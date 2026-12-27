@@ -12,7 +12,7 @@
 #include <string>
 #include <string_view>
 
-namespace lpn
+namespace wirecore::lpn
 {
 
 struct sid
@@ -77,4 +77,4 @@ struct sid
     friend constexpr bool operator==(const sid&, const sid&) = default;
 };
 
-} // namespace lpn
+} // namespace wirecore::lpn

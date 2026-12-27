@@ -1,13 +1,13 @@
 #pragma once
 
-// Shared by the test executables. Call test_support::init() first thing in main().
+// Shared by the test executables. Call wirecore::testing::init() first thing in main().
 //
 // - stdout/stderr are unbuffered, so the last log line before a crash is visible.
 // - On Windows no dialog ever pops up: CRT assertions, abort() and unhandled exceptions are
 //   written to stderr and the process exits with a non-zero code. A test must never block a
 //   build or an unattended run waiting for someone to click a button.
 //
-// 테스트 실행 파일이 공유한다. main()의 첫 줄에서 test_support::init()을 부른다.
+// 테스트 실행 파일이 공유한다. main()의 첫 줄에서 wirecore::testing::init()을 부른다.
 //
 // - stdout/stderr는 버퍼링하지 않으므로 크래시 직전의 마지막 로그 줄이 보인다.
 // - Windows에서는 어떤 대화 상자도 뜨지 않는다. CRT 단언, abort(), 처리되지 않은 예외는
@@ -23,7 +23,7 @@
 #include <windows.h>
 #endif
 
-namespace test_support
+namespace wirecore::testing
 {
 
 #ifdef _WIN32
@@ -72,4 +72,4 @@ constexpr int TEST_BACKLOG = 128;
 // 거부하는데, 기본 설정의 macOS 셸은 256만 허용한다(`ulimit -n`).
 constexpr unsigned TEST_MAX_SESSIONS = 100;
 
-} // namespace test_support
+} // namespace wirecore::testing

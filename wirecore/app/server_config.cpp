@@ -11,6 +11,9 @@
 
 #include "wirecore/common/error_text.h"
 
+namespace wirecore
+{
+
 namespace
 {
 
@@ -81,7 +84,7 @@ std::string checked_ip(const std::string& ip, std::vector<std::string>& problems
     asio::ip::make_address_v4(out, ec);
     if (ec)
     {
-        problems.push_back("ip: expected an IPv4 address, got '" + out + "' (" + netsys::describe(ec) + ")");
+        problems.push_back("ip: expected an IPv4 address, got '" + out + "' (" + describe(ec) + ")");
     }
     return out;
 }
@@ -101,14 +104,15 @@ void apply_sid(const std::string& text, lpn::sid& out, std::vector<std::string>&
     out = *parsed;
 }
 
-void apply_log_section(const config::log_config& in, nslog::configuration& out, std::vector<std::string>& problems)
+void apply_log_section(const wirecore::config::log_config& in, logging::configuration& out,
+                       std::vector<std::string>& problems)
 {
     if (in.has_level())
     {
         // parse_level() returns the fallback for unknown text, so tell a real "off" apart by the text.
         // parse_level()은 모르는 텍스트에 대체값을 돌려주므로 진짜 "off"는 텍스트로 가린다.
-        const nslog::level lv = nslog::parse_level(in.level(), nslog::level::off);
-        if (lv == nslog::level::off && in.level() != "off")
+        const logging::level lv = logging::parse_level(in.level(), logging::level::off);
+        if (lv == logging::level::off && in.level() != "off")
         {
             problems.push_back("log.level: expected trace|debug|info|warn|error|fatal|off, got '" + in.level() + "'");
         }
@@ -124,7 +128,7 @@ void apply_log_section(const config::log_config& in, nslog::configuration& out, 
     }
 }
 
-void apply_link_section(const config::link_config& in, link_options& out, std::vector<std::string>& problems)
+void apply_link_section(const wirecore::config::link_config& in, link_options& out, std::vector<std::string>& problems)
 {
     if (in.ping_interval_ms() < 0 || in.dead_after_ms() < 0 || in.sndhwm() < 0 || in.io_threads() < 0)
     {
@@ -169,3 +173,5 @@ void throw_if_problems(const std::vector<std::string>& problems)
     }
     throw config_error(message);
 }
+
+} // namespace wirecore

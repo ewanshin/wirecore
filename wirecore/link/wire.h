@@ -3,18 +3,18 @@
 // Every constant of the server-to-server link wire lives in this file, and the byte layout lives in record.h.
 // Nothing else in the repository may know a link wire value or an offset.
 // Reference: docs/protocol.md section 17
-// The namespace is slink, because `link` collides with the POSIX function of that name.
+// The namespace is wirecore::link. A global `link` would collide with the POSIX function of that name.
 //
 // 서버 간 link 와이어의 모든 상수는 이 파일에, 바이트 배치는 record.h에 있다.
 // 저장소의 다른 어느 곳도 link 와이어 값이나 오프셋을 알아서는 안 된다.
 // 참조: docs/protocol.md 17절
-// `link`는 같은 이름의 POSIX 함수와 충돌하므로 namespace는 slink다.
+// namespace는 wirecore::link다. 전역 `link`였다면 같은 이름의 POSIX 함수와 충돌한다.
 
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 
-namespace slink
+namespace wirecore::link
 {
 
 // What a record does. connect..keepalive have the values of lpn::packet_type; 5 (shift) is reserved.
@@ -61,4 +61,4 @@ inline constexpr std::chrono::milliseconds PING_INTERVAL{1000};
 // a silent peer is dead after this / 이 시간 동안 조용한 상대는 죽은 것이다
 inline constexpr std::chrono::milliseconds PEER_DEAD_AFTER{5000};
 
-} // namespace slink
+} // namespace wirecore::link

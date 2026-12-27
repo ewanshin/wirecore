@@ -18,7 +18,7 @@
 #include <sys/resource.h>
 #endif
 
-namespace os_limits
+namespace wirecore::os_limits
 {
 
 // The longest listen queue the OS allows: the kernel cuts a larger listen() backlog down to it,
@@ -78,4 +78,4 @@ inline std::string listen_backlog_limit_name()
 #endif
 }
 
-} // namespace os_limits
+} // namespace wirecore::os_limits

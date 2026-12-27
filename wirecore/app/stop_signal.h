@@ -10,6 +10,9 @@
 
 #include <asio.hpp>
 
+namespace wirecore
+{
+
 class stop_signal
 {
 public:
@@ -27,3 +30,5 @@ private:
     asio::io_context io_;
     std::optional<asio::signal_set> signals_;
 };
+
+} // namespace wirecore

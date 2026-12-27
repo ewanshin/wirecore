@@ -37,8 +37,8 @@
 #include "wirecore/gateway/gateway_shard.h"
 #include "wirecore/link/link_hub.h"
 #include "wirecore/link/link_sender.h"
-#include "wirecore/logging/server_log.h"
 #include "wirecore/link/record.h"
+#include "wirecore/logging/server_log.h"
 #include "wirecore/lpn/frame.h"
 #include "wirecore/lpn/frame_io.h"
 #include "wirecore/lpn/sid.h"
@@ -55,6 +55,8 @@
         }                                                                                                              \
     }                                                                                                                  \
     while (0)
+
+using namespace wirecore;
 
 namespace
 {
@@ -171,7 +173,7 @@ void test_options()
     o.threads = 1;
     o.max_sessions = gateway_shard::CTX_SLOT_MASK + 1;
     CHECK(rejected(o));
-    o.max_sessions = test_support::TEST_MAX_SESSIONS;
+    o.max_sessions = wirecore::testing::TEST_MAX_SESSIONS;
     o.link.role = link_role::router;
     CHECK(rejected(o));
     o.link.role = link_role::dealer;
@@ -185,7 +187,7 @@ void test_options()
 
 struct record_seen
 {
-    slink::control c{};
+    link::control c{};
     std::uint8_t tunnel = 0;
     std::uint32_t ctx = 0;
     std::vector<char> payload;
@@ -215,11 +217,11 @@ public:
     {
         const std::scoped_lock lock(mutex_);
         const int n = batches_++;
-        slink::for_each_record(batch,
-                               [&](const slink::record& r)
-                               {
-                                   records_.push_back({r.c, r.tunnel, r.ctx, {r.payload.begin(), r.payload.end()}, n});
-                               });
+        link::for_each_record(batch,
+                              [&](const link::record& r)
+                              {
+                                  records_.push_back({r.c, r.tunnel, r.ctx, {r.payload.begin(), r.payload.end()}, n});
+                              });
     }
 
     bool up()
@@ -325,10 +327,10 @@ struct script_backend
         return {lpn::sid::from_value(sid), "tcp://127.0.0.1:" + std::to_string(port)};
     }
 
-    void send(slink::control c, std::uint8_t tunnel, std::uint32_t ctx, std::span<const char> payload = {})
+    void send(link::control c, std::uint8_t tunnel, std::uint32_t ctx, std::span<const char> payload = {})
     {
         std::vector<char> batch;
-        slink::append_client(batch, c, tunnel, ctx, payload);
+        link::append_client(batch, c, tunnel, ctx, payload);
         send_batch(std::move(batch));
     }
 
@@ -367,7 +369,7 @@ struct script_backend
     std::uint16_t port = 0;
 };
 
-bool is(const record_seen& r, slink::control c, std::uint8_t tunnel, std::uint32_t ctx)
+bool is(const record_seen& r, link::control c, std::uint8_t tunnel, std::uint32_t ctx)
 {
     return r.c == c && r.tunnel == tunnel && r.ctx == ctx;
 }
@@ -417,8 +419,8 @@ struct test_gateway
         o.port = 0;
         o.threads = threads;
         o.session_timeout = session_timeout;
-        o.backlog = test_support::TEST_BACKLOG;
-        o.max_sessions = test_support::TEST_MAX_SESSIONS;
+        o.backlog = wirecore::testing::TEST_BACKLOG;
+        o.max_sessions = wirecore::testing::TEST_MAX_SESSIONS;
         o.sid = lpn::sid::from_value(GATEWAY_SID);
         for (script_backend* b : backends)
         {
@@ -593,8 +595,8 @@ std::uint32_t open_tunnel(raw_client& client, script_backend& backend, std::uint
     const std::size_t before = backend.handler.count();
     client.connect(tunnel, sid);
     const record_seen r = backend.wait_records(before + 1).back();
-    CHECK(r.c == slink::control::connect && r.tunnel == tunnel && r.payload.empty());
-    backend.send(slink::control::connect, tunnel, r.ctx);
+    CHECK(r.c == link::control::connect && r.tunnel == tunnel && r.payload.empty());
+    backend.send(link::control::connect, tunnel, r.ctx);
     client.expect(lpn::packet_type::connect, tunnel, backend.sid);
     return r.ctx;
 }
@@ -607,19 +609,19 @@ void test_connect_then_data()
 
     client.connect(LOBBY, 0);
     std::vector<record_seen> seen = backend.wait_records(1);
-    CHECK(seen[0].c == slink::control::connect && seen[0].tunnel == LOBBY && seen[0].payload.empty());
+    CHECK(seen[0].c == link::control::connect && seen[0].tunnel == LOBBY && seen[0].payload.empty());
     const std::uint32_t ctx = seen[0].ctx;
     // No answer before the backend's.
     // 뒷단의 답 전에는 답이 없다.
     client.expect_quiet();
-    backend.send(slink::control::connect, LOBBY, ctx);
+    backend.send(link::control::connect, LOBBY, ctx);
     client.expect(lpn::packet_type::connect, LOBBY, LOBBY_SID);
 
     client.data(LOBBY, LOBBY_SID, PAYLOAD);
     seen = backend.wait_records(2);
-    CHECK(is(seen[1], slink::control::data, LOBBY, ctx) && seen[1].payload == PAYLOAD);
+    CHECK(is(seen[1], link::control::data, LOBBY, ctx) && seen[1].payload == PAYLOAD);
 
-    backend.send(slink::control::data, LOBBY, ctx, REPLY);
+    backend.send(link::control::data, LOBBY, ctx, REPLY);
     const lpn::frame f = client.expect(lpn::packet_type::data, LOBBY, LOBBY_SID);
     CHECK(f.payload == REPLY);
     CHECK(gateway.server.session_count() == 1);
@@ -633,13 +635,13 @@ void test_first_data_opens_tunnel()
 
     client.data(LOBBY, 0, PAYLOAD);
     const std::vector<record_seen> seen = backend.wait_records(2);
-    CHECK(seen[0].c == slink::control::connect && seen[0].tunnel == LOBBY);
-    CHECK(is(seen[1], slink::control::data, LOBBY, seen[0].ctx) && seen[1].payload == PAYLOAD);
+    CHECK(seen[0].c == link::control::connect && seen[0].tunnel == LOBBY);
+    CHECK(is(seen[1], link::control::data, LOBBY, seen[0].ctx) && seen[1].payload == PAYLOAD);
     // CONNECT and DATA in the same batch, in that order.
     // CONNECT와 DATA가 같은 묶음에 그 순서로.
     CHECK(seen[0].batch == seen[1].batch);
 
-    backend.send(slink::control::connect, LOBBY, seen[0].ctx);
+    backend.send(link::control::connect, LOBBY, seen[0].ctx);
     client.expect(lpn::packet_type::connect, LOBBY, LOBBY_SID);
 }
 
@@ -652,15 +654,15 @@ void test_client_disconnect_tunnel()
 
     client.disconnect(LOBBY, LOBBY_SID);
     std::vector<record_seen> seen = backend.wait_records(2);
-    CHECK(is(seen[1], slink::control::disconnect, LOBBY, ctx));
+    CHECK(is(seen[1], link::control::disconnect, LOBBY, ctx));
     client.expect(lpn::packet_type::disconnect, LOBBY, LOBBY_SID);
 
     // The connection stays; the next DATA opens a new tunnel.
     // 연결은 남는다. 다음 DATA가 새 터널을 연다.
     client.data(LOBBY, 0, PAYLOAD);
     seen = backend.wait_records(4);
-    CHECK(is(seen[2], slink::control::connect, LOBBY, ctx));
-    CHECK(is(seen[3], slink::control::data, LOBBY, ctx) && seen[3].payload == PAYLOAD);
+    CHECK(is(seen[2], link::control::connect, LOBBY, ctx));
+    CHECK(is(seen[3], link::control::data, LOBBY, ctx) && seen[3].payload == PAYLOAD);
     CHECK(gateway.server.session_count() == 1);
 }
 
@@ -675,8 +677,8 @@ void test_client_close_sends_disconnects()
     CHECK(lobby_ctx == item_ctx);
 
     client.close();
-    CHECK(is(lobby.wait_records(2)[1], slink::control::disconnect, LOBBY, lobby_ctx));
-    CHECK(is(item.wait_records(2)[1], slink::control::disconnect, ITEM, item_ctx));
+    CHECK(is(lobby.wait_records(2)[1], link::control::disconnect, LOBBY, lobby_ctx));
+    CHECK(is(item.wait_records(2)[1], link::control::disconnect, ITEM, item_ctx));
     CHECK(wait_until(
         [&]
         {
@@ -730,7 +732,7 @@ void test_gateway_several_frames_one_segment()
     for (std::size_t i = 0; i < N; ++i)
     {
         const record_seen& r = seen[1 + i];
-        CHECK(is(r, slink::control::data, LOBBY, ctx) && r.payload == frames[i].payload);
+        CHECK(is(r, link::control::data, LOBBY, ctx) && r.payload == frames[i].payload);
         CHECK(r.batch == seen[1].batch);
     }
 }
@@ -825,7 +827,7 @@ void test_gateway_shard_counters()
     std::vector<char> batch;
     for (std::size_t i = 0; i < N; ++i)
     {
-        slink::append_client(batch, slink::control::data, LOBBY, ctx, REPLY);
+        link::append_client(batch, link::control::data, LOBBY, ctx, REPLY);
     }
     backend.send_batch(std::move(batch));
     for (std::size_t i = 0; i < N; ++i)
@@ -859,7 +861,7 @@ void test_multicast_across_shards()
     CHECK(shards.size() == 4);
 
     std::vector<char> batch;
-    slink::append_multicast(batch, LOBBY, ctxs, PAYLOAD);
+    link::append_multicast(batch, LOBBY, ctxs, PAYLOAD);
     backend.send_batch(std::move(batch));
     for (auto& c : clients)
     {
@@ -884,16 +886,16 @@ void test_stale_ctx_is_ignored()
     CHECK(ctx_a != ctx_b);
 
     a.close();
-    CHECK(is(backend.wait_records(3)[2], slink::control::disconnect, LOBBY, ctx_a));
+    CHECK(is(backend.wait_records(3)[2], link::control::disconnect, LOBBY, ctx_a));
 
     std::vector<char> batch;
     const std::vector<std::uint32_t> both = {ctx_a, ctx_b};
-    slink::append_multicast(batch, LOBBY, both, PAYLOAD);
-    slink::append_client(batch, slink::control::data, LOBBY, ctx_a, REPLY);
+    link::append_multicast(batch, LOBBY, both, PAYLOAD);
+    link::append_client(batch, link::control::data, LOBBY, ctx_a, REPLY);
     // A record of a ctx that was never handed out, and of a tunnel B never opened.
     // 한 번도 준 적 없는 ctx의 레코드, 그리고 B가 연 적 없는 터널의 레코드.
-    slink::append_client(batch, slink::control::data, LOBBY, ctx_b + 1000, REPLY);
-    slink::append_client(batch, slink::control::data, ITEM, ctx_b, REPLY);
+    link::append_client(batch, link::control::data, LOBBY, ctx_b + 1000, REPLY);
+    link::append_client(batch, link::control::data, ITEM, ctx_b, REPLY);
     backend.send_batch(std::move(batch));
 
     CHECK(b.expect(lpn::packet_type::data, LOBBY, LOBBY_SID).payload == PAYLOAD);
@@ -904,7 +906,7 @@ void test_stale_ctx_is_ignored()
     raw_client c(gateway.server.port());
     const std::uint32_t ctx_c = open_tunnel(c, backend, LOBBY);
     CHECK(ctx_c != ctx_a && ctx_c != ctx_b);
-    backend.send(slink::control::data, LOBBY, ctx_c, REPLY);
+    backend.send(link::control::data, LOBBY, ctx_c, REPLY);
     CHECK(c.expect(lpn::packet_type::data, LOBBY, LOBBY_SID).payload == REPLY);
 }
 
@@ -936,10 +938,10 @@ void test_stop_sends_disconnects()
 
     gateway.server.stop();
     const std::vector<record_seen> seen = backend.wait_records(4);
-    CHECK((is(seen[2], slink::control::disconnect, LOBBY, ctx_a) &&
-           is(seen[3], slink::control::disconnect, LOBBY, ctx_b)) ||
-          (is(seen[2], slink::control::disconnect, LOBBY, ctx_b) &&
-           is(seen[3], slink::control::disconnect, LOBBY, ctx_a)));
+    CHECK(
+        (is(seen[2], link::control::disconnect, LOBBY, ctx_a) &&
+         is(seen[3], link::control::disconnect, LOBBY, ctx_b)) ||
+        (is(seen[2], link::control::disconnect, LOBBY, ctx_b) && is(seen[3], link::control::disconnect, LOBBY, ctx_a)));
     CHECK(a.read().st == raw_client::status::closed);
     CHECK(b.read().st == raw_client::status::closed);
     CHECK(gateway.server.session_count() == 0);
@@ -970,15 +972,15 @@ void test_heartbeat_sends_keepalive()
 
     client.heartbeat();
     client.expect_heartbeat_reply();
-    CHECK(is(lobby.wait_records(2)[1], slink::control::keepalive, LOBBY, ctx));
-    CHECK(is(item.wait_records(2)[1], slink::control::keepalive, ITEM, ctx));
+    CHECK(is(lobby.wait_records(2)[1], link::control::keepalive, LOBBY, ctx));
+    CHECK(is(item.wait_records(2)[1], link::control::keepalive, ITEM, ctx));
     CHECK(lobby.handler.records()[1].payload.empty());
 
     // A tunnel still opening gets no KEEPALIVE: only open tunnels do (design 6.5).
     // 아직 열리는 중인 터널은 KEEPALIVE를 받지 않는다. 열린 터널만 받는다(설계 6.5).
     raw_client opening(gateway.server.port());
     opening.connect(LOBBY, 0);
-    CHECK(lobby.wait_records(3)[2].c == slink::control::connect);
+    CHECK(lobby.wait_records(3)[2].c == link::control::connect);
     opening.heartbeat();
     opening.expect_heartbeat_reply();
 
@@ -998,7 +1000,7 @@ void test_backend_disconnect()
     raw_client client(gateway.server.port());
     const std::uint32_t ctx = open_tunnel(client, backend, LOBBY);
 
-    backend.send(slink::control::disconnect, LOBBY, ctx);
+    backend.send(link::control::disconnect, LOBBY, ctx);
     client.expect(lpn::packet_type::disconnect, LOBBY, LOBBY_SID);
     // Nothing goes back to the backend that closed it.
     // 닫은 뒷단에는 아무것도 돌아가지 않는다.
@@ -1008,8 +1010,8 @@ void test_backend_disconnect()
     // 연결은 남는다. 다음 DATA가 새 터널을 연다.
     client.data(LOBBY, LOBBY_SID, PAYLOAD);
     const std::vector<record_seen> seen = backend.wait_records(3);
-    CHECK(is(seen[1], slink::control::connect, LOBBY, ctx));
-    CHECK(is(seen[2], slink::control::data, LOBBY, ctx) && seen[2].payload == PAYLOAD);
+    CHECK(is(seen[1], link::control::connect, LOBBY, ctx));
+    CHECK(is(seen[2], link::control::data, LOBBY, ctx) && seen[2].payload == PAYLOAD);
     CHECK(gateway.server.session_count() == 1);
 }
 
@@ -1024,24 +1026,24 @@ void test_backend_failed()
     client.data(LOBBY, 0, PAYLOAD);
     std::vector<record_seen> seen = backend.wait_records(2);
     const std::uint32_t ctx = seen[0].ctx;
-    backend.send(slink::control::failed, LOBBY, ctx);
+    backend.send(link::control::failed, LOBBY, ctx);
     client.expect(lpn::packet_type::failed, LOBBY, LOBBY_SID);
     backend.expect_no_more(2);
 
     // The tunnel is closed: a late CONNECT is ignored and the next DATA opens it again.
     // 터널은 닫혔다. 늦게 온 CONNECT는 무시되고 다음 DATA가 터널을 다시 연다.
-    backend.send(slink::control::connect, LOBBY, ctx);
+    backend.send(link::control::connect, LOBBY, ctx);
     client.expect_quiet();
     client.data(LOBBY, 0, PAYLOAD);
     seen = backend.wait_records(4);
-    CHECK(is(seen[2], slink::control::connect, LOBBY, ctx));
-    CHECK(is(seen[3], slink::control::data, LOBBY, ctx));
+    CHECK(is(seen[2], link::control::connect, LOBBY, ctx));
+    CHECK(is(seen[3], link::control::data, LOBBY, ctx));
 
     // FAILED on an open tunnel closes it like DISCONNECT.
     // 열린 터널의 FAILED는 DISCONNECT처럼 터널을 닫는다.
-    backend.send(slink::control::connect, LOBBY, ctx);
+    backend.send(link::control::connect, LOBBY, ctx);
     client.expect(lpn::packet_type::connect, LOBBY, LOBBY_SID);
-    backend.send(slink::control::failed, LOBBY, ctx);
+    backend.send(link::control::failed, LOBBY, ctx);
     client.expect(lpn::packet_type::disconnect, LOBBY, LOBBY_SID);
     backend.expect_no_more(4);
     CHECK(gateway.server.session_count() == 1);
@@ -1056,11 +1058,11 @@ void test_backend_close()
     const std::uint32_t ctx = open_tunnel(client, lobby, LOBBY);
     open_tunnel(client, item, ITEM);
 
-    lobby.send(slink::control::close, LOBBY, ctx);
+    lobby.send(link::control::close, LOBBY, ctx);
     CHECK(client.read().st == raw_client::status::closed);
     // The other tunnel's backend is told; the one that sent CLOSE is not.
     // 다른 터널의 뒷단은 듣는다. CLOSE를 보낸 뒷단은 듣지 않는다.
-    CHECK(is(item.wait_records(2)[1], slink::control::disconnect, ITEM, ctx));
+    CHECK(is(item.wait_records(2)[1], link::control::disconnect, ITEM, ctx));
     lobby.expect_no_more(1);
     CHECK(wait_until(
         [&]
@@ -1081,17 +1083,17 @@ void test_records_from_another_backend()
     const std::uint32_t ctx = open_tunnel(client, lobby, LOBBY);
 
     std::vector<char> batch;
-    slink::append_client(batch, slink::control::data, LOBBY, ctx, REPLY);
-    slink::append_client(batch, slink::control::disconnect, LOBBY, ctx);
-    slink::append_client(batch, slink::control::failed, LOBBY, ctx);
-    slink::append_client(batch, slink::control::close, LOBBY, ctx);
+    link::append_client(batch, link::control::data, LOBBY, ctx, REPLY);
+    link::append_client(batch, link::control::disconnect, LOBBY, ctx);
+    link::append_client(batch, link::control::failed, LOBBY, ctx);
+    link::append_client(batch, link::control::close, LOBBY, ctx);
     item.send_batch(std::move(batch));
-    lobby.send(slink::control::keepalive, LOBBY, ctx);
+    lobby.send(link::control::keepalive, LOBBY, ctx);
     client.expect_quiet();
 
     // The tunnel still works.
     // 터널은 여전히 동작한다.
-    lobby.send(slink::control::data, LOBBY, ctx, REPLY);
+    lobby.send(link::control::data, LOBBY, ctx, REPLY);
     CHECK(client.expect(lpn::packet_type::data, LOBBY, LOBBY_SID).payload == REPLY);
     lobby.expect_no_more(1);
     item.expect_no_more(0);
@@ -1109,17 +1111,17 @@ void test_rebind_other_backend()
     const std::uint32_t ctx = open_tunnel(client, lobby1, LOBBY, LOBBY_SID);
 
     client.connect(LOBBY, lobby2_sid);
-    CHECK(is(lobby1.wait_records(2)[1], slink::control::disconnect, LOBBY, ctx));
-    CHECK(is(lobby2.wait_records(1)[0], slink::control::connect, LOBBY, ctx));
+    CHECK(is(lobby1.wait_records(2)[1], link::control::disconnect, LOBBY, ctx));
+    CHECK(is(lobby2.wait_records(1)[0], link::control::connect, LOBBY, ctx));
 
-    lobby1.send(slink::control::connect, LOBBY, ctx);
-    lobby1.send(slink::control::data, LOBBY, ctx, REPLY);
+    lobby1.send(link::control::connect, LOBBY, ctx);
+    lobby1.send(link::control::data, LOBBY, ctx, REPLY);
     client.expect_quiet();
 
-    lobby2.send(slink::control::connect, LOBBY, ctx);
+    lobby2.send(link::control::connect, LOBBY, ctx);
     client.expect(lpn::packet_type::connect, LOBBY, lobby2_sid);
     client.data(LOBBY, lobby2_sid, PAYLOAD);
-    CHECK(is(lobby2.wait_records(2)[1], slink::control::data, LOBBY, ctx));
+    CHECK(is(lobby2.wait_records(2)[1], link::control::data, LOBBY, ctx));
     lobby1.expect_no_more(2);
 }
 
@@ -1140,7 +1142,7 @@ void test_backend_dies()
     // The backend does not answer this one.
     // 뒷단은 이것에 답하지 않는다.
     opening.connect(LOBBY, 0);
-    CHECK(lobby.wait_records(2)[1].c == slink::control::connect);
+    CHECK(lobby.wait_records(2)[1].c == link::control::connect);
 
     const auto killed = clock_type::now();
     lobby.kill();
@@ -1158,7 +1160,7 @@ void test_backend_dies()
 
     // The item tunnel is still open.
     // item 터널은 아직 열려 있다.
-    item.send(slink::control::data, ITEM, ctx, REPLY);
+    item.send(link::control::data, ITEM, ctx, REPLY);
     CHECK(open.expect(lpn::packet_type::data, ITEM, ITEM_SID).payload == REPLY);
     item.expect_no_more(1);
     CHECK(gateway.server.session_count() == 2);
@@ -1183,8 +1185,8 @@ void test_backend_restart_then_reopen()
     wait_backends_up(gateway, 1, 3 * ARRIVE);
     const std::uint32_t ctx = open_tunnel(client, backend, LOBBY);
     client.data(LOBBY, LOBBY_SID, PAYLOAD);
-    CHECK(is(backend.wait_records(3)[2], slink::control::data, LOBBY, ctx));
-    backend.send(slink::control::data, LOBBY, ctx, REPLY);
+    CHECK(is(backend.wait_records(3)[2], link::control::data, LOBBY, ctx));
+    backend.send(link::control::data, LOBBY, ctx, REPLY);
     CHECK(client.expect(lpn::packet_type::data, LOBBY, LOBBY_SID).payload == REPLY);
 }
 
@@ -1243,10 +1245,10 @@ void test_stale_batch_after_reconnect()
     // left in the shard's batch.
     //
     // 아직 옛 연결의 시각이다. CONNECT와 바로 넘겨질 만큼 큰 DATA, 그다음 샤드의 묶음에 남는 CONNECT.
-    const std::vector<char> big(slink::MAX_BATCH_BYTES, 'x');
-    shard.to_backend(LOBBY_SID, slink::control::connect, LOBBY, 1);
-    shard.to_backend(LOBBY_SID, slink::control::data, LOBBY, 1, big);
-    shard.to_backend(LOBBY_SID, slink::control::connect, LOBBY, 2);
+    const std::vector<char> big(link::MAX_BATCH_BYTES, 'x');
+    shard.to_backend(LOBBY_SID, link::control::connect, LOBBY, 1);
+    shard.to_backend(LOBBY_SID, link::control::data, LOBBY, 1, big);
+    shard.to_backend(LOBBY_SID, link::control::connect, LOBBY, 2);
     // The down, the up, then the flush.
     // down, up, 그다음 flush.
     run_shard();
@@ -1255,9 +1257,9 @@ void test_stale_batch_after_reconnect()
 
     // A record from the new connection's view arrives.
     // 새 연결의 시각에서 나온 레코드는 도착한다.
-    shard.to_backend(LOBBY_SID, slink::control::connect, LOBBY, 3);
+    shard.to_backend(LOBBY_SID, link::control::connect, LOBBY, 3);
     run_shard();
-    CHECK(is(backend.wait_records(1)[0], slink::control::connect, LOBBY, 3));
+    CHECK(is(backend.wait_records(1)[0], link::control::connect, LOBBY, 3));
 
     hub.exit_instance();
 }
@@ -1293,7 +1295,7 @@ void test_anycast_round_robin()
     {
         clients.push_back(std::make_unique<raw_client>(gateway.server.port()));
         clients.back()->connect(LOBBY, 0);
-        CHECK(lobby1.wait_records(3 + i).back().c == slink::control::connect);
+        CHECK(lobby1.wait_records(3 + i).back().c == link::control::connect);
     }
     lobby1.expect_no_more(4);
 }
@@ -1445,7 +1447,7 @@ void test_app_port_in_use_leaves_backends_alone()
     // The running gateway's sid.
     // 돌고 있는 gateway의 sid.
     gateway_app_config config;
-    config.log.log_level = nslog::level::off;
+    config.log.log_level = logging::level::off;
     config.log.console = false;
     config.server = test_gateway::options({&backend}, 1);
     config.server.port = taken.local_endpoint().port();
@@ -1474,8 +1476,8 @@ void test_app_port_in_use_leaves_backends_alone()
     // 두 번째가 init_instance()가 만든 것을 아직 쥐고 있는 동안 확인한다.
     io.run_for(2 * TEST_PING);
     client.data(LOBBY, LOBBY_SID, PAYLOAD);
-    CHECK(is(backend.wait_records(2)[1], slink::control::data, LOBBY, ctx));
-    backend.send(slink::control::data, LOBBY, ctx, REPLY);
+    CHECK(is(backend.wait_records(2)[1], link::control::data, LOBBY, ctx));
+    backend.send(link::control::data, LOBBY, ctx, REPLY);
     CHECK(client.expect(lpn::packet_type::data, LOBBY, LOBBY_SID).payload == REPLY);
     CHECK(!reached);
     second.exit_instance();
@@ -1610,7 +1612,7 @@ void test_app_stop_sends_disconnects()
 {
     script_backend backend(LOBBY_SID);
     gateway_app_config config;
-    config.log.log_level = nslog::level::off;
+    config.log.log_level = logging::level::off;
     config.log.console = false;
     config.server = test_gateway::options({&backend}, 2);
     gateway_app app;
@@ -1645,7 +1647,7 @@ void test_app_stop_sends_disconnects()
     std::set<std::uint32_t> closed;
     for (std::size_t i = 3; i < 6; ++i)
     {
-        CHECK(seen[i].c == slink::control::disconnect && seen[i].tunnel == LOBBY);
+        CHECK(seen[i].c == link::control::disconnect && seen[i].tunnel == LOBBY);
         closed.insert(seen[i].ctx);
     }
     CHECK(closed == open);
@@ -1869,13 +1871,13 @@ void test_real_backend()
 
 int main(int argc, char* argv[])
 {
-    test_support::init();
+    wirecore::testing::init();
     const bool verbose = argc > 1 && std::strcmp(argv[1], "--verbose") == 0;
     verbose_log = verbose;
     if (verbose)
     {
-        nslog::configuration log;
-        log.log_level = nslog::level::debug;
+        logging::configuration log;
+        log.log_level = logging::level::debug;
         log.module_name = "gateway_test";
         CHECK(server_log.start(log));
     }

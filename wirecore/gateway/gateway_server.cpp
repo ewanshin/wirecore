@@ -4,10 +4,13 @@
 #include <stdexcept>
 #include <utility>
 
-#include "wirecore/logging/server_log.h"
 #include "wirecore/common/acceptor_options.h"
 #include "wirecore/common/error_text.h"
 #include "wirecore/common/os_limits.h"
+#include "wirecore/logging/server_log.h"
+
+namespace wirecore
+{
 
 namespace
 {
@@ -149,7 +152,7 @@ void gateway_server::init_instance()
     //
     // 사용 중인 주소와 포트에는 bind가 실패한다. Windows에서는 문서상 옛 연결이 아직 살아 있는 동안 재시작이 기다려야
     // 할 수 있다. Windows 11 loopback에서는 그런 일이 없었다(acceptor_options.h 참고).
-    netsys::set_listen_options(acceptor_);
+    set_listen_options(acceptor_);
     acceptor_.bind(ep);
     // The queue length comes from the options. asio's own default is SOMAXCONN, only 128 on macOS,
     // and a burst of connects that overflows the queue gets reset.
@@ -335,7 +338,7 @@ asio::awaitable<void> gateway_server::accept_loop()
             //
             // 디스크립터 소진 같은 실패는 무언가 풀릴 때까지 계속된다. 바로 재시도하면 쉬지 않고 돌며
             // 로그를 쏟아낸다. 기다린 뒤 다시 accept한다.
-            server_log.error("[gateway] accept failed: ", netsys::describe(ec));
+            server_log.error("[gateway] accept failed: ", describe(ec));
             accept_retry_.expires_after(ACCEPT_RETRY_DELAY);
             co_await accept_retry_.async_wait(asio::redirect_error(asio::use_awaitable, ec));
             if (!acceptor_.is_open())
@@ -374,3 +377,5 @@ asio::awaitable<void> gateway_server::accept_loop()
         next_shard_ = (next_shard_ + 1) % shards_.size();
     }
 }
+
+} // namespace wirecore

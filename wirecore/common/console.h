@@ -34,7 +34,7 @@
 #include <unistd.h>
 #endif
 
-namespace console
+namespace wirecore::console
 {
 
 #ifdef _WIN32
@@ -335,4 +335,4 @@ private:
     bool active_ = false;
 };
 
-} // namespace console
+} // namespace wirecore::console

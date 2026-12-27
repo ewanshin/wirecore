@@ -18,22 +18,22 @@
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <asio.hpp>
-
-#include "wire_test.pb.h"
 #include <google/protobuf/stubs/logging.h>
+
+#include "wirecore/common/utf8.h"
 #include "wirecore/lpn/dispatcher.h"
 #include "wirecore/lpn/frame.h"
 #include "wirecore/lpn/frame_io.h"
 #include "wirecore/lpn/msgid.h"
 #include "wirecore/lpn/sid.h"
 #include "wirecore/lpn/wire.h"
-#include "wirecore/common/utf8.h"
 #include "wirecore/testing/test_support.h"
+#include "wire_test.pb.h"
 
 #define CHECK(cond)                                                                                                    \
     do                                                                                                                 \
@@ -45,6 +45,8 @@
         }                                                                                                              \
     }                                                                                                                  \
     while (0)
+
+using namespace wirecore;
 
 namespace
 {
@@ -872,7 +874,7 @@ void test_utf8_validation()
 
 int main()
 {
-    test_support::init();
+    wirecore::testing::init();
     test_utf8_validation();
     test_big_endian_helpers();
     test_sid();

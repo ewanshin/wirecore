@@ -47,12 +47,15 @@
 #include "wirecore/logging/logger.h"
 #include "base_config.pb.h"
 
+namespace wirecore
+{
+
 // The part of the file every backend has, as read. 0 and an absent field mean the default.
 // 모든 뒷단이 가지는 파일 부분을 읽은 그대로 담는다. 0과 없는 필드는 기본값을 뜻한다.
 struct backend_file
 {
-    config::log_config log;
-    config::link_config link;
+    wirecore::config::log_config log;
+    wirecore::config::link_config link;
     std::uint32_t bind_port = 0; // no default / 기본값이 없다
     std::uint32_t session_timeout_ms = 0;
     std::uint32_t threads = 0; // shards, 1..256 / 샤드 수, 1..256
@@ -71,13 +74,13 @@ struct backend_file
 struct backend_config
 {
     std::string config_path;
-    nslog::configuration log;
+    logging::configuration log;
     link_options link; // role router, bound at tcp://<ip>:<bind_port> / role router, tcp://<ip>:<bind_port>에 bind
     // 3 times the client session timeout: a gateway sends KEEPALIVE every client heartbeat (3 s).
     // 클라이언트 세션 timeout의 3배. gateway는 클라이언트 하트비트(3초)마다 KEEPALIVE를 보낸다.
     std::chrono::milliseconds session_timeout{15000};
     std::size_t threads = 1; // shards, 1..backend_server::MAX_SHARDS / 샤드 수, 1..backend_server::MAX_SHARDS
-    ::shard_hash hash = ::shard_hash::mixed; // for measurement only / 측정 전용
+    wirecore::shard_hash hash = wirecore::shard_hash::mixed; // for measurement only / 측정 전용
 };
 
 class backend_app
@@ -153,3 +156,5 @@ private:
     stop_signal signal_;
     bool started_ = false;
 };
+
+} // namespace wirecore

@@ -28,6 +28,9 @@
 #include "wirecore/backend/shard_service.h"
 #include "echo_config.pb.h"
 
+namespace wirecore
+{
+
 enum class echo_mode
 {
     echo,
@@ -40,7 +43,7 @@ enum class echo_mode
 struct echo_options
 {
     echo_mode mode = echo_mode::echo;
-    std::size_t group_size = 100; // 1..slink::MAX_MULTICAST
+    std::size_t group_size = 100; // 1..link::MAX_MULTICAST
 };
 
 // Reads mode and group_size. An absent key, and a group_size of 0, keep the default. Each wrong value adds a line to
@@ -48,7 +51,7 @@ struct echo_options
 //
 // mode와 group_size를 읽는다. 없는 키와 0인 group_size는 기본값을 유지한다. 잘못된 값은 `problems`에 한 줄씩 더하고
 // 그것도 기본값을 유지한다.
-echo_options read_echo_options(const config::echo_config& c, std::vector<std::string>& problems);
+echo_options read_echo_options(const wirecore::config::echo_config& c, std::vector<std::string>& problems);
 
 // One per shard. The destructor logs `echo: shard <i> data records received=<n>` (info): the DATA records that
 // reached on_data, in every mode. The measurement scripts add these lines up.
@@ -58,8 +61,8 @@ echo_options read_echo_options(const config::echo_config& c, std::vector<std::st
 class echo_service : public shard_service
 {
 public:
-    // `group_size` 1..slink::MAX_MULTICAST, used by multicast. `shard_index` only names the shard in the log.
-    // `group_size`는 1..slink::MAX_MULTICAST이고 multicast가 쓴다. `shard_index`는 로그에서 샤드를 가리킬 뿐이다.
+    // `group_size` 1..link::MAX_MULTICAST, used by multicast. `shard_index` only names the shard in the log.
+    // `group_size`는 1..link::MAX_MULTICAST이고 multicast가 쓴다. `shard_index`는 로그에서 샤드를 가리킬 뿐이다.
     echo_service(echo_mode mode, std::size_t group_size, std::size_t shard_index = 0);
     ~echo_service() override;
 
@@ -105,3 +108,5 @@ private:
     // 만드는 중인 레코드의 ctx. 용량을 다시 쓰려고 보관한다
     std::vector<std::uint32_t> ctxs_;
 };
+
+} // namespace wirecore

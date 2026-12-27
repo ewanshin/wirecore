@@ -4,6 +4,9 @@
 
 #include "wirecore/link/wire.h"
 
+namespace wirecore
+{
+
 void link_coalescer::add(std::uint64_t peer, std::size_t index, std::size_t size)
 {
     const auto [it, first] = at_.try_emplace(peer, peers_.size());
@@ -12,7 +15,7 @@ void link_coalescer::add(std::uint64_t peer, std::size_t index, std::size_t size
         peers_.push_back({peer, {}, false});
     }
     peer_groups& pg = peers_[it->second];
-    if (pg.open && pg.groups.back().bytes + size > slink::MAX_BATCH_BYTES)
+    if (pg.open && pg.groups.back().bytes + size > link::MAX_BATCH_BYTES)
     {
         pg.open = false;
     }
@@ -26,7 +29,7 @@ void link_coalescer::add(std::uint64_t peer, std::size_t index, std::size_t size
     g.bytes += size;
     // A large item fills its group: nothing joins it.
     // 큰 항목은 그 묶음을 채운다. 아무것도 거기에 합치지 않는다.
-    if (g.bytes >= slink::MAX_BATCH_BYTES)
+    if (g.bytes >= link::MAX_BATCH_BYTES)
     {
         pg.open = false;
     }
@@ -60,3 +63,5 @@ std::vector<link_coalescer::group> link_coalescer::take()
     at_.clear();
     return out;
 }
+
+} // namespace wirecore

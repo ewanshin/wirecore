@@ -6,10 +6,13 @@
 #include <string>
 #include <utility>
 
-#include "wirecore/logging/server_log.h"
 #include "wirecore/link/record.h"
+#include "wirecore/logging/server_log.h"
 #include "wirecore/lpn/sid.h"
 #include "wirecore/lpn/wire.h"
+
+namespace wirecore
+{
 
 namespace
 {
@@ -197,7 +200,7 @@ void backend_server::on_batch(std::uint64_t sid, std::span<const char> batch)
     // Nothing is added to held_ until this call returns, so the reference stays valid.
     // 이 호출이 돌아올 때까지 held_에 아무것도 더하지 않는다. 그래서 참조는 유효하다.
     std::vector<std::vector<char>>& per_shard = entry->per_shard;
-    auto handle = [&](const slink::record& r)
+    auto handle = [&](const link::record& r)
     {
         // The codec does not check the range.
         // codec은 범위를 검사하지 않는다.
@@ -209,10 +212,10 @@ void backend_server::on_batch(std::uint64_t sid, std::span<const char> batch)
         }
         switch (r.c)
         {
-        case slink::control::connect:
-        case slink::control::data:
-        case slink::control::keepalive:
-        case slink::control::disconnect:
+        case link::control::connect:
+        case link::control::data:
+        case link::control::keepalive:
+        case link::control::disconnect:
         {
             break;
         }
@@ -224,16 +227,16 @@ void backend_server::on_batch(std::uint64_t sid, std::span<const char> batch)
         }
         }
         const std::size_t s = shard_index(session_key{sid, r.tunnel, r.ctx}, shards_.size(), hash_);
-        slink::append_client(per_shard[s], r.c, r.tunnel, r.ctx, r.payload);
+        link::append_client(per_shard[s], r.c, r.tunnel, r.ctx, r.payload);
         ++link_stats_.records_in;
     };
 
-    // On slink::protocol_error the records before the bad one stay held and take effect (record.h). The hub logs the
+    // On link::protocol_error the records before the bad one stay held and take effect (record.h). The hub logs the
     // error.
     //
-    // slink::protocol_error가 나면 잘못된 레코드 앞의 레코드는 쥔 채로 남아 적용된다(record.h). 오류는 hub가
+    // link::protocol_error가 나면 잘못된 레코드 앞의 레코드는 쥔 채로 남아 적용된다(record.h). 오류는 hub가
     // 로그한다.
-    const std::size_t skipped = slink::for_each_record(batch, handle);
+    const std::size_t skipped = link::for_each_record(batch, handle);
     if (skipped != 0)
     {
         server_log.warn("[backend] skipped ", skipped, " records with an unknown control from ", sid_text(sid));
@@ -270,3 +273,5 @@ void backend_server::post_held()
     }
     held_.clear();
 }
+
+} // namespace wirecore

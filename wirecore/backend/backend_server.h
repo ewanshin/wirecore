@@ -16,6 +16,9 @@
 #include "wirecore/backend/shard_service.h"
 #include "wirecore/link/link_hub.h"
 
+namespace wirecore
+{
+
 struct backend_server_options
 {
     // shards, one thread each, 1..256
@@ -129,12 +132,12 @@ private:
     void on_peer_down(std::uint64_t sid) override;
     // Client records are held as they are, per gateway and per shard of their key; nothing is posted here. A record
     // with a tunnel id of lpn::TUNNEL_COUNT or more is ignored (warn), one with a control a gateway does not send
-    // (FAILED, CLOSE, MULTICAST) too (debug). On slink::protocol_error the records before the bad one stay held, then
+    // (FAILED, CLOSE, MULTICAST) too (debug). On link::protocol_error the records before the bad one stay held, then
     // the error goes on to the hub.
     //
     // 클라이언트 레코드는 그대로, gateway마다 그리고 키의 샤드마다 쥔다. 여기서는 아무것도 post하지 않는다. tunnel
     // id가 lpn::TUNNEL_COUNT 이상인 레코드는 무시하고(warn), gateway가 보내지 않는 control(FAILED, CLOSE,
-    // MULTICAST)의 레코드도 무시한다(debug). slink::protocol_error가 나면 잘못된 레코드 앞의 레코드는 그대로 쥐고,
+    // MULTICAST)의 레코드도 무시한다(debug). link::protocol_error가 나면 잘못된 레코드 앞의 레코드는 그대로 쥐고,
     // 오류는 hub로 넘긴다.
     void on_batch(std::uint64_t sid, std::span<const char> batch) override;
     // The end of every wake: posts the records held.
@@ -165,3 +168,5 @@ private:
     bool started_ = false;
     bool stopped_ = false;
 };
+
+} // namespace wirecore

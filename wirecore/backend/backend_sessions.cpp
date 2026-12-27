@@ -2,6 +2,9 @@
 
 #include <functional>
 
+namespace wirecore
+{
+
 namespace
 {
 
@@ -39,3 +42,5 @@ std::size_t shard_index(const session_key& k, std::size_t shards, shard_hash h) 
         h == shard_hash::identity ? std::hash<std::uint64_t>{}(key_word(k)) : session_key_hash{}(k);
     return hash % shards;
 }
+
+} // namespace wirecore

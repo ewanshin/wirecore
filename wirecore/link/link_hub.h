@@ -27,6 +27,9 @@
 #include "wirecore/link/wire.h"
 #include "wirecore/lpn/sid.h"
 
+namespace wirecore
+{
+
 // A backend a gateway connects to. Used by the dealer role only.
 // gateway가 연결하는 뒷단. dealer 역할만 쓴다.
 struct link_peer
@@ -47,14 +50,14 @@ struct link_options
     link_role role = link_role::dealer;
     std::string bind_endpoint;    // router only / router만
     std::vector<link_peer> peers; // dealer only / dealer만
-    std::chrono::milliseconds ping_interval = slink::PING_INTERVAL;
-    std::chrono::milliseconds dead_after = slink::PEER_DEAD_AFTER;
+    std::chrono::milliseconds ping_interval = link::PING_INTERVAL;
+    std::chrono::milliseconds dead_after = link::PEER_DEAD_AFTER;
     // Messages per peer socket, 1 or more: init_instance() rejects 0, ZeroMQ's "no limit". It is the only bound on
-    // what is queued for a peer: about sndhwm × slink::MAX_BATCH_BYTES, 2.5 GiB by default. A send past it is
+    // what is queued for a peer: about sndhwm × link::MAX_BATCH_BYTES, 2.5 GiB by default. A send past it is
     // refused and the peer is dead.
     //
     // 상대 소켓마다 메시지 수. 1 이상이다. init_instance()는 ZeroMQ의 "한도 없음"인 0을 거부한다. 상대에게 쌓이는
-    // 양의 유일한 상한이다: 약 sndhwm × slink::MAX_BATCH_BYTES, 기본값으로 2.5 GiB. 그것을 넘는 송신은 거부되고
+    // 양의 유일한 상한이다: 약 sndhwm × link::MAX_BATCH_BYTES, 기본값으로 2.5 GiB. 그것을 넘는 송신은 거부되고
     // 상대는 죽은 것이 된다.
     int sndhwm = 10000;
     int io_threads = 1;
@@ -105,11 +108,11 @@ public:
     virtual void on_peer_down(std::uint64_t sid) = 0;
 
     // A batch from a peer that is up, as received: records only.
-    // Throwing slink::protocol_error logs it and drops the rest of the message; the peer stays up. Any other
+    // Throwing link::protocol_error logs it and drops the rest of the message; the peer stays up. Any other
     // exception is a bug and is not caught.
     //
     // 살아 있는 상대에게서 온 묶음을 받은 그대로 넘긴다. 레코드만 있다.
-    // slink::protocol_error를 던지면 로그를 남기고 메시지의 나머지를 버린다. 상대는 살아 있다. 다른 예외는
+    // link::protocol_error를 던지면 로그를 남기고 메시지의 나머지를 버린다. 상대는 살아 있다. 다른 예외는
     // 버그이며 잡지 않는다.
     virtual void on_batch(std::uint64_t sid, std::span<const char> batch) = 0;
 
@@ -268,3 +271,5 @@ private:
     link_stats stats_; // link thread only while it runs / 도는 동안은 link 스레드 전용
     std::thread thread_;
 };
+
+} // namespace wirecore

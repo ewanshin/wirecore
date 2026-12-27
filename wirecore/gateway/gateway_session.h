@@ -18,6 +18,9 @@
 #include "wirecore/lpn/frame_io.h"
 #include "wirecore/lpn/wire.h"
 
+namespace wirecore
+{
+
 class gateway_shard;
 
 // What every session needs to know about the gateway it belongs to. Owned by `gateway_server`.
@@ -255,3 +258,5 @@ private:
     // 지금 이어지는 no_buffer_space 실패가 시작된 시각. 마지막 쓰기가 성공했으면 비어 있다
     std::optional<std::chrono::steady_clock::time_point> retry_since_;
 };
+
+} // namespace wirecore

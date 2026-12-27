@@ -6,10 +6,13 @@
 #include <utility>
 #include <vector>
 
-#include "wirecore/logging/server_log.h"
 #include "wirecore/common/error_text.h"
+#include "wirecore/logging/server_log.h"
 #include "wirecore/lpn/sid.h"
 #include "wirecore/lpn/wire.h"
+
+namespace wirecore
+{
 
 namespace
 {
@@ -92,7 +95,9 @@ std::string describe(const std::exception& e)
 {
     if (const auto* system = dynamic_cast<const std::system_error*>(&e))
     {
-        return netsys::describe(system->code());
+        // Qualified, because the overloads of this unnamed namespace hide it.
+        // 이 이름 없는 네임스페이스의 오버로드가 가리므로 한정한다.
+        return wirecore::describe(system->code());
     }
     return e.what();
 }
@@ -237,3 +242,5 @@ void backend_app::exit_instance()
         server_log.stop();
     }
 }
+
+} // namespace wirecore

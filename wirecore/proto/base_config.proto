@@ -7,7 +7,7 @@ syntax = "proto2";
 // 모든 서버가 가지는 환경 파일 섹션. 각 <server>_config.proto가 이 파일을 import한다.
 // 모든 필드는 optional이다. 없는 필드와 숫자의 0은 내장 기본값을 유지한다.
 // 이 메시지들은 와이어에 실리지 않으므로 msgid 이름 규약 밖에 있다.
-package config;
+package wirecore.config;
 
 message log_config {
   // trace | debug | info | warn | error | fatal | off

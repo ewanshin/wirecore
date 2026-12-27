@@ -7,6 +7,9 @@
 #include "wirecore/lpn/frame.h"
 #include "wirecore/lpn/sid.h"
 
+namespace wirecore
+{
+
 namespace
 {
 
@@ -15,35 +18,35 @@ std::string sid_text(std::uint64_t sid)
     return lpn::sid::from_value(sid).to_string();
 }
 
-const char* control_name(slink::control c)
+const char* control_name(link::control c)
 {
     switch (c)
     {
-    case slink::control::connect:
+    case link::control::connect:
     {
         return "CONNECT";
     }
-    case slink::control::disconnect:
+    case link::control::disconnect:
     {
         return "DISCONNECT";
     }
-    case slink::control::data:
+    case link::control::data:
     {
         return "DATA";
     }
-    case slink::control::failed:
+    case link::control::failed:
     {
         return "FAILED";
     }
-    case slink::control::keepalive:
+    case link::control::keepalive:
     {
         return "KEEPALIVE";
     }
-    case slink::control::multicast:
+    case link::control::multicast:
     {
         return "MULTICAST";
     }
-    case slink::control::close:
+    case link::control::close:
     {
         return "CLOSE";
     }
@@ -220,16 +223,16 @@ void gateway_shard::send_batch(std::uint64_t backend, std::vector<char>& batch)
 //
 // MAX_BATCH_BYTES는 상한이 아니라 flush 지점이다. 묶음은 한도를 넘기게 할 레코드 앞에서 나가고, 한도보다 큰
 // 레코드는 혼자 나간다.
-void gateway_shard::to_backend(std::uint64_t backend, slink::control c, std::uint8_t tunnel, std::uint32_t ctx,
+void gateway_shard::to_backend(std::uint64_t backend, link::control c, std::uint8_t tunnel, std::uint32_t ctx,
                                std::span<const char> payload)
 {
     std::vector<char>& batch = batches_[backend];
-    if (!batch.empty() && batch.size() + slink::client_record_size(payload.size()) > slink::MAX_BATCH_BYTES)
+    if (!batch.empty() && batch.size() + link::client_record_size(payload.size()) > link::MAX_BATCH_BYTES)
     {
         send_batch(backend, batch);
     }
-    slink::append_client(batch, c, tunnel, ctx, payload);
-    if (batch.size() >= slink::MAX_BATCH_BYTES)
+    link::append_client(batch, c, tunnel, ctx, payload);
+    if (batch.size() >= link::MAX_BATCH_BYTES)
     {
         send_batch(backend, batch);
         return;
@@ -247,13 +250,13 @@ void gateway_shard::on_link_batch(std::uint64_t backend, std::span<const char> b
     iterating_ = true;
     try
     {
-        slink::for_each_record(batch,
-                               [&](const slink::record& r)
-                               {
-                                   on_record(backend, r);
-                               });
+        link::for_each_record(batch,
+                              [&](const link::record& r)
+                              {
+                                  on_record(backend, r);
+                              });
     }
-    catch (const slink::protocol_error& e)
+    catch (const link::protocol_error& e)
     {
         // gateway_link built this batch, so this is a bug; it must not end the shard thread.
         // 이 묶음은 gateway_link가 만들었으므로 버그다. 샤드 스레드를 끝내서는 안 된다.
@@ -263,7 +266,7 @@ void gateway_shard::on_link_batch(std::uint64_t backend, std::span<const char> b
     drop_removed();
 }
 
-void gateway_shard::on_record(std::uint64_t backend, const slink::record& r)
+void gateway_shard::on_record(std::uint64_t backend, const link::record& r)
 {
     if (r.tunnel >= lpn::TUNNEL_COUNT)
     {
@@ -271,7 +274,7 @@ void gateway_shard::on_record(std::uint64_t backend, const slink::record& r)
                          static_cast<unsigned>(r.tunnel));
         return;
     }
-    if (r.c == slink::control::multicast)
+    if (r.c == link::control::multicast)
     {
         on_multicast(backend, r);
         return;
@@ -286,33 +289,33 @@ void gateway_shard::on_record(std::uint64_t backend, const slink::record& r)
     }
     switch (r.c)
     {
-    case slink::control::connect:
+    case link::control::connect:
     {
         s->on_backend_connect(backend, r.tunnel);
         break;
     }
-    case slink::control::data:
+    case link::control::data:
     {
         s->on_backend_data(backend, r.tunnel, r.payload);
         break;
     }
-    case slink::control::disconnect:
+    case link::control::disconnect:
     {
         s->on_backend_disconnect(backend, r.tunnel);
         break;
     }
-    case slink::control::failed:
+    case link::control::failed:
     {
         s->on_backend_failed(backend, r.tunnel);
         break;
     }
-    case slink::control::close:
+    case link::control::close:
     {
         s->on_backend_close(backend, r.tunnel);
         break;
     }
-    case slink::control::keepalive:
-    case slink::control::multicast:
+    case link::control::keepalive:
+    case link::control::multicast:
     {
         // KEEPALIVE goes from the gateway to a backend only (design 6.3); MULTICAST was handled above.
         // KEEPALIVE는 gateway에서 뒷단으로만 간다(설계 6.3). MULTICAST는 위에서 처리했다.
@@ -363,7 +366,7 @@ void gateway_shard::on_backend_down(std::uint64_t backend)
 //
 // 이 샤드의 모든 수신자에게 LPN DATA 프레임 하나: 한 번 인코딩하고 버퍼를 공유한다. 수신자마다 따로 확인한다.
 // 오래된 수신자는 건너뛰고 나머지는 그래도 받는다.
-void gateway_shard::on_multicast(std::uint64_t backend, const slink::record& r)
+void gateway_shard::on_multicast(std::uint64_t backend, const link::record& r)
 {
     lpn::shared_buffer buf;
     std::size_t stale = 0;
@@ -396,3 +399,5 @@ void gateway_shard::on_multicast(std::uint64_t backend, const slink::record& r)
                          ": skipped ", stale, " of ", r.count, " recipients");
     }
 }
+
+} // namespace wirecore

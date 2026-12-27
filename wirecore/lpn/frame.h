@@ -30,7 +30,7 @@
 
 #include "wirecore/lpn/wire.h"
 
-namespace lpn
+namespace wirecore::lpn
 {
 
 struct protocol_error : std::runtime_error
@@ -143,4 +143,4 @@ inline frame decode_body(std::span<const char> body)
     return f;
 }
 
-} // namespace lpn
+} // namespace wirecore::lpn

@@ -1,4 +1,5 @@
 # 3.21 = CMakePresets.json version 3. Ubuntu 22.04 LTS ships 3.22, so nothing newer is used.
+# 3.21은 CMakePresets.json 버전 3이다. Ubuntu 22.04 LTS가 3.22를 제공하므로 그보다 새 기능은 쓰지 않는다.
 cmake_minimum_required(VERSION 3.21)
 project(wirecore LANGUAGES CXX)
 
@@ -26,6 +27,9 @@ endif()
 # protobuf 3.21.12 (last series without the Abseil dependency), full runtime, built from the
 # submodule. The hand-maintained Visual Studio solution does not use this; it links the copy
 # installed by tools/build_protobuf.ps1.
+#
+# protobuf 3.21.12(Abseil 의존이 없는 마지막 계열)의 전체 런타임을 서브모듈에서 빌드한다. 손으로 관리하는
+# Visual Studio 솔루션은 이것을 쓰지 않고 tools/build_protobuf.ps1이 설치한 복사본을 링크한다.
 if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/protobuf/CMakeLists.txt)
   message(FATAL_ERROR "protobuf submodule is missing. Run: git submodule update --init --recursive")
 endif()
@@ -38,6 +42,9 @@ add_subdirectory(third_party/protobuf EXCLUDE_FROM_ALL)
 # Treat protobuf's headers as system headers for everything that links it, so their warnings
 # stay out of our /W4 and -Wall -Wextra builds. (add_subdirectory(... SYSTEM) would do this but
 # needs CMake 3.25.)
+#
+# protobuf를 링크하는 모든 것에서 protobuf 헤더를 system 헤더로 다뤄, 그 경고가 /W4와 -Wall -Wextra 빌드에
+# 나오지 않게 한다. (add_subdirectory(... SYSTEM)이 같은 일을 하지만 CMake 3.25가 필요하다.)
 get_target_property(_protobuf_includes libprotobuf INTERFACE_INCLUDE_DIRECTORIES)
 set_target_properties(libprotobuf PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_protobuf_includes}")
 
