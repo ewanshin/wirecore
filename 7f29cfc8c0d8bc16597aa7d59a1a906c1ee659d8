@@ -1,0 +1,6 @@
+새 배치와 이름에 맞춰 문서를 고침
+
+폴더, 타깃, 속성, namespace, 테스트 초기화 이름을 wirecore/ 배치에 맞췄다. echo 서비스는 architecture에 자기 절을
+가지며, 옛 폴더 이름을 딴 제목을 바꿨다. 제목을 인용하는 코드 주석도 함께 고쳤다.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
