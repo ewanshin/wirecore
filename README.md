@@ -13,7 +13,7 @@ connection per server pair.
 
 ## Layers
 
-Each layer is one concern. The targets that hold it today are on the right.
+Each layer is one concern. The folders that hold it today are on the right.
 
 | Layer | What | Folders |
 |---|---|---|

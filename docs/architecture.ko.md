@@ -23,7 +23,7 @@ ZeroMQ link.
 
 - 라이브러리 소스는 `wirecore/`에 있다. include 루트는 저장소 루트다: `#include "wirecore/lpn/frame.h"`.
 - 모든 이름은 namespace `wirecore`에 있고, 그 안에 `lpn`, `link`, `logging`, `console`, `utf8`, `os_limits`,
-  `testing`이 있다. 이 문서는 `wirecore::` 접두어를 생략한다.
+  `testing`, `config`(proto 패키지에서 생성)가 있다. 이 문서는 `wirecore::` 접두어를 생략한다.
 
 프로젝트(vcxproj가 있는 빌드 타깃)는 13개이고, vcxproj가 없는 header-only 타깃이 3개다. 그 밖의 폴더와 파일:
 
@@ -823,8 +823,8 @@ codec과 libzmq:
 두며, namespace는 `wirecore::link`다. 배치는 `docs/protocol.ko.md` 17절에 있다. 바꾸면 모든 서버가 함께 바뀌어야 하고
 `link_test`의 기대 바이트를 고친다.
 
-`namespace wirecore` 안이나 `using namespace wirecore` 아래에서는 namespace `link`가 POSIX 함수 `::link`를 가린다.
-그 함수는 `::link(...)`로 부른다.
+`namespace wirecore` 안이나 `using namespace wirecore` 아래에서는 namespace `link`가 POSIX 함수 `::link`를 가리거나 모호하게
+만든다. 그 함수는 `::link(...)`로 부른다.
 
 ### `wirecore/lpn/`의 파일
 

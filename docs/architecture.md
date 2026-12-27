@@ -23,8 +23,8 @@ behind it, and the ZeroMQ link between them.
 - Log strings inside the sources are English.
 
 - The library sources are in `wirecore/`. The include root is the repository root: `#include "wirecore/lpn/frame.h"`.
-- Every name is in namespace `wirecore`, with `lpn`, `link`, `logging`, `console`, `utf8`, `os_limits` and `testing`
-  nested in it. This document leaves out the `wirecore::` prefix.
+- Every name is in namespace `wirecore`, with `lpn`, `link`, `logging`, `console`, `utf8`, `os_limits`, `testing` and
+  `config` (generated from the proto package) nested in it. This document leaves out the `wirecore::` prefix.
 
 There are 13 projects (build targets with a vcxproj) and 3 header-only targets without one. Other folders and files:
 
@@ -838,7 +838,7 @@ byte layout only in `wirecore/link/record.h`, in namespace `wirecore::link`. The
 section 17. Changing it needs the same change on every server, and new expected bytes in `link_test`.
 
 Inside `namespace wirecore`, or under `using namespace wirecore`, the namespace `link` hides the POSIX function
-`::link`. Call the function as `::link(...)`.
+`::link` or makes it ambiguous. Call the function as `::link(...)`.
 
 ### Files in `wirecore/lpn/`
 

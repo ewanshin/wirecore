@@ -62,12 +62,10 @@ echo_options read_echo_options(const wirecore::config::echo_config& c, std::vect
 std::optional<shard_hash> read_shard_hash(const wirecore::config::echo_config& c, std::vector<std::string>& problems);
 
 // One per shard. The destructor logs `echo: shard <i> data records received=<n>` (info): the DATA records that
-// reached on_data, in every mode. A consumer's benchmark script adds these lines up, e.g. one that drives the gateway
-// with a dummy client.
+// reached on_data, in every mode. A consumer's benchmark script adds these lines up.
 //
 // 샤드마다 하나. 소멸자가 `echo: shard <i> data records received=<n>`(info)을 로그한다. 모든 mode에서 on_data에 닿은
-// DATA 레코드 수다. 사용처의 벤치마크 스크립트(예: 더미 클라이언트로 gateway에 부하를 거는 것)가 이 줄들을
-// 더한다.
+// DATA 레코드 수다. 사용처의 벤치마크 스크립트가 이 줄들을 더한다.
 class echo_service : public shard_service
 {
 public:
