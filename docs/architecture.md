@@ -301,21 +301,41 @@ Records at a shard:
 
 | Record | With a session | Without |
 |---|---|---|
-| CONNECT | `on_close(replaced)`, then as without | Answers CONNECT, opens one, then `on_open` |
+| CONNECT | `on_close(replaced)`, then as without. A detached session: answers CONNECT, then `on_reattach` | Answers CONNECT, opens one, then `on_open` |
 | DATA | `on_data` | Answers DISCONNECT |
 | KEEPALIVE | Keeps it, no answer | Answers DISCONNECT |
-| DISCONNECT | `on_close(disconnect)` | Nothing |
+| DISCONNECT | `on_close(disconnect)`; with a linger time, detaches it and calls `on_detach`. Nothing back | Nothing |
 
 - A session silent for `session_timeout` gets a DISCONNECT record and `on_close(timeout)`.
-- Each shard has a `steady_timer` that looks every `min(session_timeout / 4, 1 s)`.
+- Each shard has a `steady_timer` that looks every `min(session_timeout / 4, 1 s, linger / 4)`, at least 1 ms. The
+  `linger / 4` term applies only with a linger time.
 - A gateway down: the records waiting for it are dropped, then every session of it gets `on_close(gateway_down)`.
   The shard logs `shard <i>: gateway <sid> down, dropped <n> sessions` (info) when there were any.
 - A service calls `send_data`, `send_multicast` (ctxs ascending), `close_session` (CLOSE record) and
   `disconnect_session` (DISCONNECT record). The last two then call `on_close(closed_by_service)`.
+- `session_count` counts live and detached sessions.
 - `on_close` comes once per opened session, on its shard thread. The session has left the table, and its
   `service_session` is destroyed after the call.
 - A shard parses a whole batch before it calls the service. A bad record drops the rest of the batch (error log).
 - The shard catches no exception from a service callback, so one ends the process.
+
+Linger (`backend_server_options::linger`, key `linger_ms`; 0 is off):
+
+- It keeps what a service holds for a session, such as a login, while the client reopens its tunnel.
+- A detached session keeps its `service_session`. It gets no `on_data`.
+
+| With a detached session | The shard |
+|---|---|
+| CONNECT | Makes it live again, answers CONNECT, then `on_reattach` with the same `service_session` |
+| DATA, KEEPALIVE | Answers DISCONNECT, as for an unknown key. It stays detached |
+| The linger time ends | `on_close(linger_ended)` at the next sweep. No record |
+| Its gateway goes down, or the server stops | `on_close(gateway_down)`. No record |
+| `send_data` | Dropped |
+| `close_session`, `disconnect_session` | `on_close(closed_by_service)`. No record |
+| `session_timeout` | Does not apply: no KEEPALIVE comes for a closed tunnel |
+
+- The shard does not filter `send_multicast` by ctx: the gateway ignores a recipient whose tunnel is closed. A service
+  that must not send to a detached session drops it from its lists in `on_detach`.
 
 Shard to gateway:
 
@@ -329,7 +349,7 @@ Shard to gateway:
 
 | Method | Does |
 |---|---|
-| constructor | Makes the shards and one service each. `std::invalid_argument` for `threads` 0 or above 256, a `session_timeout` of 0 or less, or a factory that returns nullptr |
+| constructor | Makes the shards and one service each. `std::invalid_argument` for `threads` 0 or above 256, a `session_timeout` of 0 or less, a negative `linger`, or a factory that returns nullptr |
 | `init_instance(hub)` | One `make_sender` per shard |
 | `start` | The expiry timers and the shard threads. Before `link_hub::start` |
 | `stop` | Each shard gives every session `on_close(gateway_down)`, hands its batches over and stops. Then the shard threads are joined. Safe twice |
@@ -381,6 +401,8 @@ So at shutdown the link totals can exceed the shard sums.
 An executable gives it a function that reads its `<server>_config` file (with `read_config_file` of `wirecore_app`) and
 one that makes the `shard_service` of each shard from `(shard_index, backend_config)`.
 The first one puts what is wrong in its own keys into `backend_file::problems`, so it is reported with the rest.
+A server whose schema has a `linger_ms` key puts it into `backend_file::linger_ms`. The configuration line at startup
+shows `linger=<ms>ms`.
 
 ### echo
 
@@ -553,7 +575,8 @@ Tunnel table, one entry per tunnel: `closed`, `opening` (CONNECT record sent), `
 - A closing session (EOF, error, timeout, send queue overflow, shutdown) sends a DISCONNECT record for every
   opening or open tunnel.
 - A backend session is one tunnel (`docs/protocol.md` 17.2). So what a service keeps in it, such as a login, ends when
-  the tunnel closes, and a reopened tunnel is a new session.
+  the tunnel closes, and a reopened tunnel is a new session. With a linger time ("backend") it ends when that time
+  ends, and a tunnel reopened before then gets the same session back.
 - Kept from strandwire's `session`: the send queue limits, writev batching, the `ENOBUFS` retry, the watchdog,
   the heartbeat reply.
 
@@ -717,7 +740,7 @@ clean.
 | `test_session_hash_golden` | `session_key_hash` of gateway `0.0.2.1`, tunnel 11, ctx 7 is `0x58328AB88E797921`: the shards are the same on every platform |
 | `test_shard_hash_identity` | Gateway `0.0.2.1`, tunnel 11, ctx 4·i for i in 0..99, 4 shards: `identity` is `std::hash` of the key word; where that returns its argument (libstdc++, libc++, not MSVC), all land on one shard. `mixed` gives every shard at least one |
 | `test_shard_hash_matches_session_key_hash` | 1000 keys, 1, 4 and 7 shards: the `mixed` shard is `session_key_hash % shards` |
-| `test_server_options` | `threads` 0 and 257 and a factory that returns nullptr throw `std::invalid_argument`. 1 builds. 256 passes the range check without building the shards |
+| `test_server_options` | `threads` 0 and 257, a factory that returns nullptr and a `linger` of -1 ms throw `std::invalid_argument`. 1 builds. 256 passes the range check without building the shards |
 | `test_shard_connect_data_disconnect` | 2 shards. CONNECT gets one answer and one `on_open`. DATA reaches `on_data`, and the service's `send_data` reaches the gateway. DISCONNECT brings `on_close(disconnect)`. DATA after that gets DISCONNECT and no `on_data` |
 | `test_shard_up_before_records` | A raw DEALER sends CONNECT and DATA in its first message after the connection notice: both answers arrive |
 | `test_backend_posts_once_per_wake` | No running hub: the test calls the handler. 4 shards, 3 `on_batch` calls of one wake, each with a CONNECT for the same 8 sessions, 2 on each shard: `shard_posts` does not grow before `on_tick`, then grows by 4. Each shard has `batches_in` 1 and `records_in` 6 |
@@ -729,6 +752,14 @@ clean.
 | `test_shard_timeout` | `session_timeout` 300 ms. KEEPALIVE every 100 ms for 1 s holds the session. Silence brings a DISCONNECT record and `on_close(timeout)` within 1 s |
 | `test_shard_gateway_down` | A new DEALER with the same sid replaces one with 3 sessions: 3 `on_close(gateway_down)`, and DATA on the new connection gets DISCONNECT |
 | `test_shard_replaced` | CONNECT twice for one key: 2 `on_open`, 1 `on_close(replaced)` |
+| `test_linger_reattach` | Linger 200 ms (the `test_linger_*` below too, unless said). DISCONNECT detaches, CONNECT reattaches the same `service_session` with `on_reattach`; it stays live past the old deadline |
+| `test_linger_ends_then_connect_is_new` | No CONNECT: `on_close(linger_ended)` and no record. A later CONNECT calls `on_open` |
+| `test_linger_data_while_detached` | DATA and KEEPALIVE get DISCONNECT and no `on_data`; a later CONNECT still reattaches |
+| `test_linger_outlives_session_timeout` | `session_timeout` 200 ms, linger 5 s: after 500 ms the detached session is still there |
+| `test_linger_gateway_down` | Linger 5 s. A gateway down and a server stop each bring `on_close(gateway_down)` to a detached session, no record |
+| `test_linger_send_and_close_while_detached` | Linger 5 s. From `on_detach`: `send_data` sends nothing, `close_session` and `disconnect_session` bring `on_close(closed_by_service)` and no record |
+| `test_linger_zero_is_today` | Linger 0: DISCONNECT brings `on_close(disconnect)` at once |
+| `test_linger_other_tunnel_independent` | Linger 5 s. Tunnels 11 and 13 of one ctx: DISCONNECT on 13 detaches only 13 |
 | `test_service_close_and_disconnect` | A service's `close_session` sends CLOSE and `disconnect_session` sends DISCONNECT; each brings `on_close(closed_by_service)`, and a later DATA gets DISCONNECT |
 | `test_service_multicast` | `send_multicast` to two ctxs is one MULTICAST record, ctxs ascending, payload intact. 65536 ctxs are two records in two batches: 65535 ctxs, then 1 |
 | `test_stop_under_load` | 4 shards, 50 sessions, DATA every millisecond: `backend_server::stop` returns with exactly one `on_close(gateway_down)` per session, each on its shard thread. DATA the link thread posts to the stopped shards never reaches the service |
@@ -740,7 +771,7 @@ clean.
 | `test_echo_config_shard_hash` | `shard_hash`: `mixed` by default, `identity` accepted. A wrong value is reported together with a missing `bind_port` |
 | `test_echo_mode_echo` (2 shards, over a real link) | CONNECT and DATA are answered. An unknown ctx gets DISCONNECT. A tunnel id of 32 and a CLOSE get nothing. One batch is answered in one batch, split past `MAX_BATCH_BYTES`. KEEPALIVE holds a session, silence ends it with DISCONNECT. A new gateway connection has no old sessions |
 | `test_backend_stats_counts` | 4 shards, `mode` echo, 8 sessions with CONNECT and 10 DATA each: 88 `records_in` at the link thread and over the shards, `batches_in` adds up to `shard_posts`, 88 `records_out`. The log holds the stats lines with those values |
-| `backend_app` | `pre_init_instance` rejects a missing or wrong `bind_port`, log level, link timing, `threads` 257, `--ip`, `--sid` and option |
+| `backend_app` | `pre_init_instance` rejects a missing or wrong `bind_port`, log level, link timing, `threads` 257, `--ip`, `--sid` and option. `linger_ms` 0 and 500 give a `linger` of 0 and 500 ms |
 | `read_config_file` | Reads the JSON (`threads` too) from a UTF-8 path; rejects an unknown key and a missing file |
 
 `backend_test --verbose` prints the server log at debug level.

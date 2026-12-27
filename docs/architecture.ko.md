@@ -295,21 +295,41 @@ link에서 샤드로(`backend_server`, link 스레드에서):
 
 | 레코드 | 세션이 있을 때 | 없을 때 |
 |---|---|---|
-| CONNECT | `on_close(replaced)`, 그다음 없을 때처럼 | CONNECT로 답하고, 하나를 열고, 그다음 `on_open` |
+| CONNECT | `on_close(replaced)`, 그다음 없을 때처럼. detach된 세션이면 CONNECT로 답하고, 그다음 `on_reattach` | CONNECT로 답하고, 하나를 열고, 그다음 `on_open` |
 | DATA | `on_data` | DISCONNECT로 답한다 |
 | KEEPALIVE | 유지한다. 답은 없다 | DISCONNECT로 답한다 |
-| DISCONNECT | `on_close(disconnect)` | 아무것도 하지 않는다 |
+| DISCONNECT | `on_close(disconnect)`. linger 시간이 있으면 detach하고 `on_detach`를 부른다. 답은 없다 | 아무것도 하지 않는다 |
 
 - `session_timeout` 동안 조용한 세션은 DISCONNECT 레코드와 `on_close(timeout)`를 받는다.
-- 샤드마다 `steady_timer`가 `min(session_timeout / 4, 1 s)`마다 살핀다.
+- 샤드마다 `steady_timer`가 `min(session_timeout / 4, 1 s, linger / 4)`마다, 최소 1 ms 간격으로 살핀다.
+  `linger / 4` 항은 linger 시간이 있을 때만 든다.
 - gateway down: 그 gateway를 기다리던 레코드를 버리고, 그다음 그 gateway의 모든 세션이 `on_close(gateway_down)`를
   받는다. 세션이 있었으면 샤드는 `shard <i>: gateway <sid> down, dropped <n> sessions`(info)를 로그한다.
 - 서비스는 `send_data`, `send_multicast`(ctx 오름차순), `close_session`(CLOSE 레코드),
   `disconnect_session`(DISCONNECT 레코드)을 부른다. 뒤의 둘은 그다음 `on_close(closed_by_service)`를 부른다.
+- `session_count`는 살아 있는 세션과 detach된 세션을 센다.
 - `on_close`는 열린 세션마다 한 번, 그 샤드 스레드에서 온다. 세션은 이미 표에서 빠졌고, 그 `service_session`은
   호출 뒤에 파괴된다.
 - 샤드는 서비스를 부르기 전에 묶음 전체를 파싱한다. 잘못된 레코드는 묶음의 나머지를 버린다(error 로그).
 - 샤드는 서비스 콜백의 예외를 잡지 않는다. 그래서 예외는 프로세스를 끝낸다.
+
+Linger(`backend_server_options::linger`, 키 `linger_ms`. 0은 끔):
+
+- 클라이언트가 터널을 다시 여는 동안, 서비스가 세션에 보관하는 것(로그인 등)을 유지한다.
+- detach된 세션은 `service_session`을 유지한다. `on_data`는 받지 않는다.
+
+| detach된 세션에 | 샤드 |
+|---|---|
+| CONNECT | 다시 살리고, CONNECT로 답하고, 같은 `service_session`으로 `on_reattach` |
+| DATA, KEEPALIVE | 모르는 키처럼 DISCONNECT로 답한다. detach된 채로 남는다 |
+| linger 시간이 끝남 | 다음 sweep에 `on_close(linger_ended)`. 레코드 없음 |
+| 그 gateway가 내려가거나 server가 멈춤 | `on_close(gateway_down)`. 레코드 없음 |
+| `send_data` | 버린다 |
+| `close_session`, `disconnect_session` | `on_close(closed_by_service)`. 레코드 없음 |
+| `session_timeout` | 적용하지 않는다. 닫힌 터널에는 KEEPALIVE가 오지 않는다 |
+
+- 샤드는 `send_multicast`를 ctx별로 거르지 않는다. 터널이 닫힌 수신자는 gateway가 무시한다. detach된 세션에 보내면
+  안 되는 서비스는 `on_detach`에서 자기 목록에서 뺀다.
 
 샤드에서 gateway로:
 
@@ -323,7 +343,7 @@ link에서 샤드로(`backend_server`, link 스레드에서):
 
 | 메서드 | 하는 일 |
 |---|---|
-| 생성자 | 샤드와 샤드마다 서비스 하나를 만든다. `threads`가 0이거나 256보다 크거나, `session_timeout`이 0 이하이거나, 팩토리가 nullptr을 반환하면 `std::invalid_argument` |
+| 생성자 | 샤드와 샤드마다 서비스 하나를 만든다. `threads`가 0이거나 256보다 크거나, `session_timeout`이 0 이하이거나, `linger`가 음수이거나, 팩토리가 nullptr을 반환하면 `std::invalid_argument` |
 | `init_instance(hub)` | 샤드마다 `make_sender` 한 번 |
 | `start` | 만료 타이머와 샤드 스레드. `link_hub::start` 전에 |
 | `stop` | 각 샤드가 모든 세션에 `on_close(gateway_down)`를 주고, 묶음을 넘기고, 멈춘다. 그다음 샤드 스레드를 join한다. 두 번 불러도 안전하다 |
@@ -375,6 +395,8 @@ link에서 샤드로(`backend_server`, link 스레드에서):
 실행 파일은 자기 `<server>_config` 파일을 읽는 함수(`wirecore_app`의 `read_config_file`을 쓴다)와 `(shard_index,
 backend_config)`에서 샤드마다의 `shard_service`를 만드는 함수를 준다.
 앞의 함수는 자기 키의 문제를 `backend_file::problems`에 담아, 나머지 문제와 함께 알려지게 한다.
+스키마에 `linger_ms` 키가 있는 서버는 그 값을 `backend_file::linger_ms`에 담는다. 시작할 때의 설정 줄에
+`linger=<ms>ms`가 나온다.
 
 ### echo
 
@@ -546,7 +568,8 @@ ctx:
 - 닫히는 세션(EOF, 오류, timeout, 송신 큐 초과, 종료)은 열리는 중이거나 열린 모든 터널에 DISCONNECT 레코드를
   보낸다.
 - 뒷단 세션 하나는 터널 하나다(`docs/protocol.ko.md` 17.2). 그래서 서비스가 거기에 보관하는 것(로그인 등)은 터널이
-  닫히면 끝나고, 다시 연 터널은 새 세션이다.
+  닫히면 끝나고, 다시 연 터널은 새 세션이다. linger 시간이 있으면("backend") 그 시간이 끝날 때 끝나고, 그 전에 다시
+  연 터널은 같은 세션을 돌려받는다.
 - strandwire의 `session`에서 그대로 둔 것: 송신 큐 한도, writev 묶음, `ENOBUFS` 재시도, 워치독, 하트비트 응답.
 
 `gateway_server`:
@@ -707,7 +730,7 @@ codec과 libzmq:
 | `test_session_hash_golden` | gateway `0.0.2.1`, 터널 11, ctx 7의 `session_key_hash`는 `0x58328AB88E797921`이다: 샤드는 모든 플랫폼에서 같다 |
 | `test_shard_hash_identity` | gateway `0.0.2.1`, 터널 11, ctx 4·i(i는 0..99), 샤드 4개: `identity`는 키 워드의 `std::hash`다. 그것이 인자를 그대로 돌려주는 곳(libstdc++, libc++. MSVC는 아니다)에서는 전부가 샤드 하나에 놓인다. `mixed`는 모든 샤드에 하나 이상 준다 |
 | `test_shard_hash_matches_session_key_hash` | 키 1000개, 샤드 1, 4, 7개: `mixed`의 샤드는 `session_key_hash % shards`다 |
-| `test_server_options` | `threads` 0과 257, nullptr을 반환하는 팩토리는 `std::invalid_argument`를 던진다. 1은 만들어진다. 256은 샤드를 만들지 않고 범위 검사를 통과한다 |
+| `test_server_options` | `linger` -1 ms와 `threads` 0과 257, nullptr을 반환하는 팩토리는 `std::invalid_argument`를 던진다. 1은 만들어진다. 256은 샤드를 만들지 않고 범위 검사를 통과한다 |
 | `test_shard_connect_data_disconnect` | 샤드 2개. CONNECT는 답 하나와 `on_open` 하나를 받는다. DATA는 `on_data`에 닿고, 서비스의 `send_data`가 gateway에 닿는다. DISCONNECT는 `on_close(disconnect)`를 가져온다. 그 뒤의 DATA는 DISCONNECT를 받고 `on_data`는 없다 |
 | `test_shard_up_before_records` | 직접 다루는 DEALER가 연결 알림 다음의 첫 메시지에 CONNECT와 DATA를 보낸다: 답 둘이 모두 도착한다 |
 | `test_backend_posts_once_per_wake` | 도는 hub 없이 테스트가 handler를 부른다. 샤드 4개, 한 번 깬 동안의 `on_batch` 3번, 각각 같은 세션 8개의 CONNECT를 담고 세션은 샤드마다 2개: `on_tick` 전에는 `shard_posts`가 늘지 않고, 그 뒤 4 는다. 샤드마다 `batches_in` 1, `records_in` 6 |
@@ -719,6 +742,14 @@ codec과 libzmq:
 | `test_shard_timeout` | `session_timeout` 300 ms. 1초 동안 100 ms마다의 KEEPALIVE가 세션을 유지한다. 조용하면 1초 안에 DISCONNECT 레코드와 `on_close(timeout)`가 온다 |
 | `test_shard_gateway_down` | 세션 3개를 연 DEALER를 같은 sid의 새 DEALER가 바꾼다: `on_close(gateway_down)` 3번, 새 연결의 DATA는 DISCONNECT를 받는다 |
 | `test_shard_replaced` | 한 키에 CONNECT 두 번: `on_open` 2번, `on_close(replaced)` 1번 |
+| `test_linger_reattach` | linger 200 ms(따로 적지 않으면 아래 `test_linger_*`도). DISCONNECT는 detach하고, CONNECT는 같은 `service_session`을 `on_reattach`로 다시 붙인다. 옛 마감이 지나도 살아 있다 |
+| `test_linger_ends_then_connect_is_new` | CONNECT가 없으면 `on_close(linger_ended)`이고 레코드는 없다. 그 뒤의 CONNECT는 `on_open`을 부른다 |
+| `test_linger_data_while_detached` | DATA와 KEEPALIVE는 DISCONNECT를 받고 `on_data`는 없다. 그 뒤의 CONNECT는 여전히 다시 붙인다 |
+| `test_linger_outlives_session_timeout` | `session_timeout` 200 ms, linger 5 s: 500 ms 뒤에도 detach된 세션이 있다 |
+| `test_linger_gateway_down` | linger 5 s. gateway down과 server stop은 각각 detach된 세션에 `on_close(gateway_down)`를 준다. 레코드 없음 |
+| `test_linger_send_and_close_while_detached` | linger 5 s. `on_detach`에서: `send_data`는 아무것도 보내지 않고, `close_session`과 `disconnect_session`은 `on_close(closed_by_service)`를 부르며 레코드는 없다 |
+| `test_linger_zero_is_today` | linger 0: DISCONNECT는 바로 `on_close(disconnect)` |
+| `test_linger_other_tunnel_independent` | linger 5 s. ctx 하나의 터널 11과 13: 13의 DISCONNECT는 13만 detach한다 |
 | `test_service_close_and_disconnect` | 서비스의 `close_session`은 CLOSE를, `disconnect_session`은 DISCONNECT를 보낸다. 둘 다 `on_close(closed_by_service)`를 가져오고, 그 뒤의 DATA는 DISCONNECT를 받는다 |
 | `test_service_multicast` | ctx 둘에게 `send_multicast`하면 MULTICAST 레코드 하나이고, ctx는 오름차순, 페이로드는 그대로다. ctx 65536개는 두 묶음에 레코드 둘이다: ctx 65535개, 그다음 1개 |
 | `test_stop_under_load` | 샤드 4개, 세션 50개, 1밀리초마다 DATA: `backend_server::stop`이 돌아오고, 세션마다 정확히 한 번의 `on_close(gateway_down)`가 각자의 샤드 스레드에서 온다. link 스레드가 멈춘 샤드에 post한 DATA는 서비스에 닿지 않는다 |
@@ -730,7 +761,7 @@ codec과 libzmq:
 | `test_echo_config_shard_hash` | `shard_hash`: 기본은 `mixed`, `identity`는 받는다. 틀린 값은 없는 `bind_port`와 함께 알린다 |
 | `test_echo_mode_echo` (샤드 2개, 실제 link 위) | CONNECT와 DATA에 답한다. 모르는 ctx는 DISCONNECT를 받는다. tunnel id 32와 CLOSE에는 답이 없다. 한 묶음에는 한 묶음으로 답하고 `MAX_BATCH_BYTES`를 넘으면 나눈다. KEEPALIVE는 세션을 유지하고, 조용하면 DISCONNECT로 끝난다. gateway의 새 연결에는 예전 세션이 없다 |
 | `test_backend_stats_counts` | 샤드 4개, `mode` echo, 세션 8개가 각각 CONNECT와 DATA 10개: link 스레드와 샤드 합의 `records_in` 88, `batches_in`의 합이 `shard_posts`, `records_out` 88. 로그에 그 값의 통계 줄이 있다 |
-| `backend_app` | `pre_init_instance`가 없거나 틀린 `bind_port`, 로그 레벨, link 시간, `threads` 257, `--ip`, `--sid`, 옵션을 거부한다 |
+| `backend_app` | `pre_init_instance`가 없거나 틀린 `bind_port`, 로그 레벨, link 시간, `threads` 257, `--ip`, `--sid`, 옵션을 거부한다. `linger_ms` 0과 500은 `linger` 0과 500 ms가 된다 |
 | `read_config_file` | UTF-8 경로에서 JSON(`threads`도)을 읽는다. 모르는 키와 없는 파일을 거부한다 |
 
 `backend_test --verbose`는 서버 로그를 debug 수준으로 찍는다.

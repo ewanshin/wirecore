@@ -554,7 +554,7 @@ control 값 16, 17이 3비트에 들어가지 않으므로 control과 tunnel은 
 |---|---|---|---|---|
 | 1 | CONNECT | gw → be | 없음 | 이 클라이언트의 터널이 열렸다. 백엔드가 세션을 만든다 |
 | 1 | CONNECT | be → gw | 없음 | 수락. LPN CONNECT (sid = 백엔드 sid) |
-| 2 | DISCONNECT | gw → be | 없음 | 터널이 닫혔다(클라이언트가 닫음, 연결 끊김, 타임아웃). 백엔드가 세션을 지운다 |
+| 2 | DISCONNECT | gw → be | 없음 | 터널이 닫혔다(클라이언트가 닫음, 연결 끊김, 타임아웃). 백엔드가 세션을 지우거나 linger 시간 동안 보관한다(`docs/architecture.ko.md`, "backend") |
 | 2 | DISCONNECT | be → gw | 없음 | 백엔드가 터널을 닫는다(kick, 세션 타임아웃 등). LPN DISCONNECT |
 | 3 | DATA | 양방향 | 페이로드 | LPN DATA의 페이로드(`msgid` + protobuf 본문) 그대로. gateway는 열어 보지 않는다 |
 | 4 | FAILED | be → gw | 없음 | CONNECT 거절. LPN FAILED, 터널을 닫는다 |

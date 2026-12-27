@@ -463,7 +463,7 @@ struct service_log
     std::mutex mutex;
     int opens = 0;
     int datas = 0;
-    std::array<int, 5> closes{};
+    std::array<int, 6> closes{};
     // (shard index, key) of every on_open, in call order per shard
     // 모든 on_open의 (샤드 번호, 키). 샤드마다 호출 순서다
     std::vector<std::pair<std::size_t, session_key>> keys;
@@ -1068,6 +1068,365 @@ void test_stop_under_load()
     CHECK(!log.any_misplaced());
 }
 
+// ---- session linger ----
+
+constexpr auto TEST_LINGER = 200ms;
+constexpr auto LONG_SESSION = 15000ms;
+
+const char* reason_name(close_reason why)
+{
+    switch (why)
+    {
+    case close_reason::disconnect:
+    {
+        return "disconnect";
+    }
+    case close_reason::timeout:
+    {
+        return "timeout";
+    }
+    case close_reason::gateway_down:
+    {
+        return "gateway_down";
+    }
+    case close_reason::closed_by_service:
+    {
+        return "closed_by_service";
+    }
+    case close_reason::replaced:
+    {
+        return "replaced";
+    }
+    case close_reason::linger_ended:
+    {
+        return "linger_ended";
+    }
+    }
+    return "?";
+}
+
+struct numbered_session : service_session
+{
+    explicit numbered_session(int n)
+        : serial(n)
+    {}
+    int serial; // an address can be reused, a serial is not / 주소는 다시 쓰일 수 있지만 번호는 아니다
+};
+
+struct linger_event
+{
+    session_key key;
+    std::string what; // "open", "data", "detach", "reattach" or "close(<reason>)", then ":<serial>"
+    const service_session* session;
+};
+
+// Every callback of the linger tests' services, in call order.
+// linger 테스트 서비스의 모든 콜백, 호출 순서대로.
+struct linger_log
+{
+    std::mutex mutex;
+    std::vector<linger_event> events;
+    int serials = 0;
+    // Runs at the end of on_detach, on the shard thread. Set before the backend starts.
+    // on_detach 끝에 샤드 스레드에서 돈다. 뒷단이 시작하기 전에 정한다.
+    std::function<void(backend_shard&, const session_key&)> detached;
+
+    void add(const session_key& k, const std::string& what, const service_session* s)
+    {
+        const auto* numbered = dynamic_cast<const numbered_session*>(s);
+        const std::scoped_lock lock(mutex);
+        events.push_back({k, what + ":" + std::to_string(numbered ? numbered->serial : 0), s});
+    }
+
+    // The events of one tunnel, separated by spaces.
+    // 터널 하나의 사건들, 공백으로 나눈다.
+    std::string trace(std::uint32_t ctx, std::uint8_t tunnel = 11)
+    {
+        const std::scoped_lock lock(mutex);
+        std::string out;
+        for (const linger_event& e : events)
+        {
+            if (e.key.ctx == ctx && e.key.tunnel == tunnel)
+            {
+                out += (out.empty() ? "" : " ") + e.what;
+            }
+        }
+        return out;
+    }
+
+    bool becomes(const std::string& expected, std::uint32_t ctx, std::uint8_t tunnel = 11)
+    {
+        return wait_until(
+            [&]
+            {
+                return trace(ctx, tunnel) == expected;
+            },
+            2000ms);
+    }
+
+    bool same_session_throughout()
+    {
+        const std::scoped_lock lock(mutex);
+        return std::all_of(events.begin(), events.end(),
+                           [&](const linger_event& e)
+                           {
+                               return e.session == events.front().session;
+                           });
+    }
+};
+
+class linger_service : public shard_service
+{
+public:
+    explicit linger_service(linger_log& log)
+        : log_(log)
+    {}
+
+    std::unique_ptr<service_session> on_open(backend_shard&, const session_key& k) override
+    {
+        int serial = 0;
+        {
+            const std::scoped_lock lock(log_.mutex);
+            serial = ++log_.serials;
+        }
+        auto made = std::make_unique<numbered_session>(serial);
+        log_.add(k, "open", made.get());
+        return made;
+    }
+
+    void on_data(backend_shard& shard, const session_key& k, service_session* s, std::span<const char> payload) override
+    {
+        log_.add(k, "data", s);
+        shard.send_data(k, payload);
+    }
+
+    void on_detach(backend_shard& shard, const session_key& k, service_session* s) override
+    {
+        log_.add(k, "detach", s);
+        if (log_.detached)
+        {
+            log_.detached(shard, k);
+        }
+    }
+
+    void on_reattach(backend_shard&, const session_key& k, service_session* s) override
+    {
+        log_.add(k, "reattach", s);
+    }
+
+    void on_close(backend_shard&, const session_key& k, service_session* s, close_reason why) override
+    {
+        log_.add(k, std::string("close(") + reason_name(why) + ")", s);
+    }
+
+private:
+    linger_log& log_;
+};
+
+backend_server::service_factory linger_services(linger_log& log)
+{
+    return [&log](std::size_t)
+    {
+        return std::make_unique<linger_service>(log);
+    };
+}
+
+backend_server_options linger_options(std::chrono::milliseconds linger,
+                                      std::chrono::milliseconds session_timeout = LONG_SESSION)
+{
+    return {1, session_timeout, shard_hash::mixed, linger};
+}
+
+// CONNECT 7 and its answer, then DISCONNECT and the detach.
+// CONNECT 7과 그 답, 그다음 DISCONNECT와 detach.
+void open_and_detach(linger_log& log, gateway_end& gateway)
+{
+    gateway.send(link::control::connect, 7);
+    CHECK(is(gateway.wait_reply(1), link::control::connect, 7));
+    gateway.send(link::control::disconnect, 7);
+    CHECK(log.becomes("open:1 detach:1", 7));
+}
+
+// A CONNECT within the linger time brings the same session back.
+// linger 시간 안의 CONNECT는 같은 세션을 되돌린다.
+void test_linger_reattach()
+{
+    linger_log log;
+    running_backend backend(linger_options(TEST_LINGER), linger_services(log));
+    gateway_end gateway(backend.hub.bound_port());
+    gateway.send(link::control::connect, 7);
+    CHECK(is(gateway.wait_reply(1), link::control::connect, 7));
+    gateway.send(link::control::data, 7, PAYLOAD);
+    gateway.wait_reply(2);
+    gateway.send(link::control::disconnect, 7);
+    CHECK(log.becomes("open:1 data:1 detach:1", 7));
+    CHECK(backend.server.shard(0).session_count() == 1);
+
+    gateway.send(link::control::connect, 7);
+    CHECK(is(gateway.wait_reply(3), link::control::connect, 7));
+    CHECK(log.becomes("open:1 data:1 detach:1 reattach:1", 7));
+    CHECK(backend.server.shard(0).session_count() == 1);
+
+    // It is a live session again, past the old deadline.
+    // 다시 살아 있는 세션이다. 옛 마감이 지나도 그렇다.
+    std::this_thread::sleep_for(2 * TEST_LINGER);
+    gateway.send(link::control::data, 7, PAYLOAD);
+    CHECK(is(gateway.wait_reply(4), link::control::data, 7));
+    CHECK(log.becomes("open:1 data:1 detach:1 reattach:1 data:1", 7));
+    CHECK(log.same_session_throughout());
+}
+
+// Without a CONNECT the session ends with linger_ended and no record; a later CONNECT opens a new one.
+// CONNECT가 없으면 세션은 linger_ended로 끝나고 레코드는 없다. 그 뒤의 CONNECT는 새 세션을 연다.
+void test_linger_ends_then_connect_is_new()
+{
+    linger_log log;
+    running_backend backend(linger_options(TEST_LINGER), linger_services(log));
+    gateway_end gateway(backend.hub.bound_port());
+    open_and_detach(log, gateway);
+
+    std::this_thread::sleep_for(2 * TEST_LINGER);
+    CHECK(log.trace(7) == "open:1 detach:1 close(linger_ended):1");
+    CHECK(gateway.handler.count() == 1);
+    CHECK(backend.server.shard(0).session_count() == 0);
+
+    gateway.send(link::control::connect, 7);
+    CHECK(is(gateway.wait_reply(2), link::control::connect, 7));
+    CHECK(log.becomes("open:1 detach:1 close(linger_ended):1 open:2", 7));
+}
+
+// DATA and KEEPALIVE for a detached key get DISCONNECT, as for an unknown key, and leave it detached.
+// detach된 키의 DATA와 KEEPALIVE는 모르는 키처럼 DISCONNECT를 받고, 세션은 detach된 채로 남는다.
+void test_linger_data_while_detached()
+{
+    linger_log log;
+    running_backend backend(linger_options(TEST_LINGER), linger_services(log));
+    gateway_end gateway(backend.hub.bound_port());
+    open_and_detach(log, gateway);
+
+    gateway.send(link::control::data, 7, PAYLOAD);
+    CHECK(is(gateway.wait_reply(2), link::control::disconnect, 7));
+    gateway.send(link::control::keepalive, 7);
+    CHECK(is(gateway.wait_reply(3), link::control::disconnect, 7));
+    gateway.send(link::control::connect, 7);
+    CHECK(is(gateway.wait_reply(4), link::control::connect, 7));
+    CHECK(log.becomes("open:1 detach:1 reattach:1", 7));
+}
+
+// No keepalive comes for a closed tunnel, so session_timeout does not end a detached session.
+// 닫힌 터널에는 keepalive가 오지 않는다. 그래서 session_timeout은 detach된 세션을 끝내지 않는다.
+void test_linger_outlives_session_timeout()
+{
+    linger_log log;
+    running_backend backend(linger_options(5000ms, 200ms), linger_services(log));
+    gateway_end gateway(backend.hub.bound_port());
+    open_and_detach(log, gateway);
+
+    std::this_thread::sleep_for(500ms);
+    CHECK(log.trace(7) == "open:1 detach:1");
+    CHECK(gateway.handler.count() == 1);
+    gateway.send(link::control::connect, 7);
+    CHECK(is(gateway.wait_reply(2), link::control::connect, 7));
+    CHECK(log.becomes("open:1 detach:1 reattach:1", 7));
+}
+
+// A gateway that goes down, and a server that stops, close detached sessions too. No record.
+// gateway가 내려가거나 server가 멈추면 detach된 세션도 닫는다. 레코드는 없다.
+void test_linger_gateway_down()
+{
+    linger_log log;
+    running_backend backend(linger_options(5000ms), linger_services(log));
+    auto gateway = std::make_unique<gateway_end>(backend.hub.bound_port());
+    open_and_detach(log, *gateway);
+
+    // The old one goes first, so that it cannot reconnect and take the routing id back.
+    // 예전 것을 먼저 없앤다. 다시 연결해 routing id를 도로 가져가지 못하게 한다.
+    gateway.reset();
+    gateway = std::make_unique<gateway_end>(backend.hub.bound_port());
+    CHECK(log.becomes("open:1 detach:1 close(gateway_down):1", 7));
+    CHECK(backend.server.shard(0).session_count() == 0);
+
+    // The first reply on the new connection answers this DATA: nothing else was sent.
+    // 새 연결의 첫 답은 이 DATA의 답이다. 다른 것은 보내지 않았다.
+    gateway->send(link::control::data, 7, PAYLOAD);
+    CHECK(is(gateway->wait_reply(1), link::control::disconnect, 7));
+
+    gateway->send(link::control::connect, 8);
+    gateway->wait_reply(2);
+    gateway->send(link::control::disconnect, 8);
+    CHECK(log.becomes("open:2 detach:2", 8));
+    backend.server.stop();
+    CHECK(log.trace(8) == "open:2 detach:2 close(gateway_down):2");
+    CHECK(backend.server.shard(0).session_count() == 0);
+}
+
+// For a detached key send_data sends nothing, and close_session and disconnect_session close it with no record.
+// detach된 키에는 send_data가 아무것도 보내지 않고, close_session과 disconnect_session은 레코드 없이 닫는다.
+void test_linger_send_and_close_while_detached()
+{
+    linger_log log;
+    log.detached = [](backend_shard& shard, const session_key& k)
+    {
+        shard.send_data(k, PAYLOAD);
+        if (k.ctx == 7)
+        {
+            shard.close_session(k);
+        }
+        else
+        {
+            shard.disconnect_session(k);
+        }
+    };
+    running_backend backend(linger_options(5000ms), linger_services(log));
+    gateway_end gateway(backend.hub.bound_port());
+
+    gateway.send(link::control::connect, 7);
+    gateway.send(link::control::connect, 8);
+    gateway.wait_reply(2);
+    gateway.send(link::control::disconnect, 7);
+    gateway.send(link::control::disconnect, 8);
+    CHECK(log.becomes("open:1 detach:1 close(closed_by_service):1", 7));
+    CHECK(log.becomes("open:2 detach:2 close(closed_by_service):2", 8));
+    CHECK(backend.server.shard(0).session_count() == 0);
+
+    // The next reply answers this CONNECT: nothing was sent in between.
+    // 다음 답은 이 CONNECT의 답이다. 그 사이에 보낸 것은 없다.
+    gateway.send(link::control::connect, 7);
+    CHECK(is(gateway.wait_reply(3), link::control::connect, 7));
+    CHECK(log.becomes("open:1 detach:1 close(closed_by_service):1 open:3", 7));
+}
+
+// linger 0: DISCONNECT closes at once.
+// linger 0: DISCONNECT는 바로 닫는다.
+void test_linger_zero_is_today()
+{
+    linger_log log;
+    running_backend backend(linger_options(0ms), linger_services(log));
+    gateway_end gateway(backend.hub.bound_port());
+    gateway.send(link::control::connect, 7);
+    gateway.wait_reply(1);
+    gateway.send(link::control::disconnect, 7);
+    CHECK(log.becomes("open:1 close(disconnect):1", 7));
+    CHECK(backend.server.shard(0).session_count() == 0);
+}
+
+// Each tunnel of a connection detaches on its own.
+// 연결의 터널은 각각 따로 detach된다.
+void test_linger_other_tunnel_independent()
+{
+    linger_log log;
+    running_backend backend(linger_options(5000ms), linger_services(log));
+    gateway_end gateway(backend.hub.bound_port());
+    gateway.send(link::control::connect, 7, {}, 11);
+    gateway.send(link::control::connect, 7, {}, 13);
+    gateway.wait_reply(2);
+    gateway.send(link::control::disconnect, 7, {}, 13);
+    gateway.send(link::control::data, 7, PAYLOAD, 11);
+    CHECK(is(gateway.wait_reply(3), link::control::data, 7, 11));
+    CHECK(log.becomes("open:1 data:1", 7, 11));
+    CHECK(log.becomes("open:2 detach:2", 7, 13));
+}
+
 void test_server_options()
 {
     service_log log;
@@ -1128,6 +1487,17 @@ void test_server_options()
                               {
                                   return std::unique_ptr<shard_service>();
                               });
+    }
+    catch (const std::invalid_argument&)
+    {
+        threw = true;
+    }
+    CHECK(threw);
+
+    threw = false;
+    try
+    {
+        backend_server server({1, TEST_SESSION, shard_hash::mixed, -1ms}, test_services(log));
     }
     catch (const std::invalid_argument&)
     {
@@ -1778,6 +2148,30 @@ bool accepts(const std::vector<std::string>& args, const backend_file& file)
     return app.pre_init_instance(static_cast<int>(argv.size()), argv.data());
 }
 
+// The linger that backend_app takes from this file content.
+// backend_app이 이 파일 내용에서 받은 linger.
+std::chrono::milliseconds configured_linger(const backend_file& file)
+{
+    backend_app app(
+        "backend_test",
+        [&](const std::string&)
+        {
+            return file;
+        },
+        [](std::size_t, const backend_config&)
+        {
+            return std::make_unique<echo_service>(echo_mode::echo, 100);
+        });
+    std::vector<std::string> text = {"backend_test", "--ip", "127.0.0.1", "--config", "unused"};
+    std::vector<char*> argv;
+    for (std::string& s : text)
+    {
+        argv.push_back(s.data());
+    }
+    CHECK(app.pre_init_instance(static_cast<int>(argv.size()), argv.data()));
+    return app.config().linger;
+}
+
 void test_backend_config()
 {
     const std::vector<std::string> args = {"--ip", "127.0.0.1", "--sid", "0.0.11.1", "--config", "unused"};
@@ -1807,6 +2201,11 @@ void test_backend_config()
     backend_file most = good;
     most.threads = 256;
     CHECK(accepts(args, most));
+
+    CHECK(configured_linger(good) == 0ms); // linger_ms 0 is off / linger_ms 0은 끈 것이다
+    backend_file lingering = good;
+    lingering.linger_ms = 500;
+    CHECK(configured_linger(lingering) == 500ms);
 
     CHECK(!accepts({"--ip", "localhost"}, good));
     CHECK(!accepts({"--sid", "11"}, good));
@@ -2033,6 +2432,14 @@ int main(int argc, char* argv[])
     test_shard_timeout();
     test_shard_gateway_down();
     test_shard_replaced();
+    test_linger_reattach();
+    test_linger_ends_then_connect_is_new();
+    test_linger_data_while_detached();
+    test_linger_outlives_session_timeout();
+    test_linger_gateway_down();
+    test_linger_send_and_close_while_detached();
+    test_linger_zero_is_today();
+    test_linger_other_tunnel_independent();
     test_service_close_and_disconnect();
     test_service_multicast();
     test_stop_under_load();

@@ -26,6 +26,8 @@ struct backend_server_options
     std::size_t threads = 1;
     std::chrono::milliseconds session_timeout{15000};
     shard_hash hash = shard_hash::mixed; // how a session picks its shard / 세션이 샤드를 고르는 방법
+    // how long a session stays after DISCONNECT; 0 closes it at once / DISCONNECT 뒤 세션이 남는 시간. 0은 바로 닫는다
+    std::chrono::milliseconds linger{0};
 };
 
 // What the link thread handed to the shards, counted since the server was constructed.
@@ -68,10 +70,10 @@ public:
     using service_factory = std::function<std::unique_ptr<shard_service>(std::size_t shard_index)>;
 
     // Makes the shards and their services; opens nothing. Throws std::invalid_argument for threads 0 or above
-    // MAX_SHARDS, a session_timeout of 0 or less, or a factory that returns nullptr.
+    // MAX_SHARDS, a session_timeout of 0 or less, a negative linger, or a factory that returns nullptr.
     //
     // 샤드와 그 서비스를 만든다. 아무것도 열지 않는다. threads가 0이거나 MAX_SHARDS보다 크거나, session_timeout이 0
-    // 이하이거나, 팩토리가 nullptr을 반환하면 std::invalid_argument를 던진다.
+    // 이하이거나, linger가 음수이거나, 팩토리가 nullptr을 반환하면 std::invalid_argument를 던진다.
     backend_server(backend_server_options options, service_factory make_service);
     // stop(); the services are destroyed on this thread.
     // stop()을 한다. 서비스는 이 스레드에서 파괴된다.

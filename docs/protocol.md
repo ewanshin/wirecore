@@ -555,7 +555,7 @@ Control and tunnel are one byte each, because the control values 16 and 17 do no
 |---|---|---|---|---|
 | 1 | CONNECT | gw → be | none | This client's tunnel is open. The backend creates a session |
 | 1 | CONNECT | be → gw | none | Accept. LPN CONNECT (sid = backend sid) |
-| 2 | DISCONNECT | gw → be | none | The tunnel is closed (the client closed it, the connection dropped, timeout). The backend removes the session |
+| 2 | DISCONNECT | gw → be | none | The tunnel is closed (the client closed it, the connection dropped, timeout). The backend removes the session, or keeps it for its linger time (`docs/architecture.md`, "backend") |
 | 2 | DISCONNECT | be → gw | none | The backend closes the tunnel (kick, session timeout etc.). LPN DISCONNECT |
 | 3 | DATA | both | payload | The payload of LPN DATA (`msgid` + protobuf body) as it is. The gateway does not open it |
 | 4 | FAILED | be → gw | none | CONNECT refused. LPN FAILED, close the tunnel |

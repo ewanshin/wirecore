@@ -66,6 +66,7 @@ backend_config make_config(const std::string& name, const command_line& cli, con
     }
 
     c.hash = file.shard_hash.value_or(shard_hash::mixed);
+    c.linger = std::chrono::milliseconds(file.linger_ms);
 
     apply_link_section(file.link, c.link, problems);
     apply_log_section(file.log, c.log, problems);
@@ -77,6 +78,7 @@ std::string describe(const backend_config& c)
 {
     return "sid=" + c.link.self.to_string() + " bind=" + c.link.bind_endpoint +
            " threads=" + std::to_string(c.threads) + " session_timeout=" + std::to_string(c.session_timeout.count()) +
+           "ms linger=" + std::to_string(c.linger.count()) +
            "ms ping_interval=" + std::to_string(c.link.ping_interval.count()) +
            "ms dead_after=" + std::to_string(c.link.dead_after.count()) + "ms sndhwm=" + std::to_string(c.link.sndhwm) +
            " io_threads=" + std::to_string(c.link.io_threads) + " config=" + c.config_path;
@@ -151,7 +153,7 @@ bool backend_app::init_instance()
     try
     {
         server_ = std::make_unique<backend_server>(
-            backend_server_options{config_.threads, config_.session_timeout, config_.hash},
+            backend_server_options{config_.threads, config_.session_timeout, config_.hash, config_.linger},
             [this](std::size_t shard_index)
             {
                 return make_service_(shard_index, config_);

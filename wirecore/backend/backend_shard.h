@@ -7,6 +7,7 @@
 #include <memory>
 #include <span>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <asio.hpp>
@@ -42,9 +43,13 @@ struct shard_stats
 class backend_shard
 {
 public:
-    // A session silent for `session_timeout` gets DISCONNECT and on_close(timeout).
-    // `session_timeout` 동안 조용한 세션은 DISCONNECT와 on_close(timeout)를 받는다.
-    backend_shard(std::size_t index, std::chrono::milliseconds session_timeout, std::unique_ptr<shard_service> service);
+    // A session silent for `session_timeout` gets DISCONNECT and on_close(timeout). With `linger` above 0 a
+    // DISCONNECT record detaches the session for that long, and then on_close(linger_ended).
+    //
+    // `session_timeout` 동안 조용한 세션은 DISCONNECT와 on_close(timeout)를 받는다. `linger`가 0보다 크면 DISCONNECT
+    // 레코드는 세션을 그 시간 동안 detach하고, 그 뒤에 on_close(linger_ended)다.
+    backend_shard(std::size_t index, std::chrono::milliseconds session_timeout, std::chrono::milliseconds linger,
+                  std::unique_ptr<shard_service> service);
 
     backend_shard(const backend_shard&) = delete;
     backend_shard& operator=(const backend_shard&) = delete;
@@ -63,8 +68,8 @@ public:
     {
         return io_;
     }
-    // Any thread. The open sessions; exact on the shard thread, a recent value elsewhere.
-    // 어느 스레드에서든. 열린 세션 수. 샤드 스레드에서는 정확하고, 다른 곳에서는 최근 값이다.
+    // Any thread. The open sessions, detached ones included; exact on the shard thread, a recent value elsewhere.
+    // 어느 스레드에서든. 열린 세션 수(detach된 것 포함). 샤드 스레드에서는 정확하고, 다른 곳에서는 최근 값이다.
     std::size_t session_count() const noexcept
     {
         return count_.load(std::memory_order_relaxed);
@@ -88,20 +93,24 @@ public:
     void set_sender(link_sender sender);
 
     // Appends a DATA record for k to the batch of k's gateway. The batch goes at the next flush. A record for a
-    // gateway that is not up is dropped.
+    // gateway that is not up, or for a detached session, is dropped.
     //
-    // k의 gateway로 갈 묶음에 k의 DATA 레코드를 덧붙인다. 묶음은 다음 flush에 간다. 살아 있지 않은 gateway로 가는
-    // 레코드는 버린다.
+    // k의 gateway로 갈 묶음에 k의 DATA 레코드를 덧붙인다. 묶음은 다음 flush에 간다. 살아 있지 않은 gateway로 가거나
+    // detach된 세션으로 가는 레코드는 버린다.
     void send_data(const session_key& k, std::span<const char> payload);
     // One MULTICAST record per link::MAX_MULTICAST ctxs. ctxs ascending.
     // link::MAX_MULTICAST개의 ctx마다 MULTICAST 레코드 하나. ctx는 오름차순.
     void send_multicast(std::uint64_t gateway, std::uint8_t tunnel, std::span<const std::uint32_t> ctxs,
                         std::span<const char> payload);
-    // CLOSE record, then on_close(closed_by_service). Nothing if k is not open.
-    // CLOSE 레코드, 그다음 on_close(closed_by_service). k가 열려 있지 않으면 아무것도 하지 않는다.
+    // CLOSE record, then on_close(closed_by_service); a detached session gets no record. Nothing if k is not open.
+    // CLOSE 레코드, 그다음 on_close(closed_by_service). detach된 세션에는 레코드가 없다. k가 열려 있지 않으면 아무것도
+    // 하지 않는다.
     void close_session(const session_key& k);
-    // DISCONNECT record, then on_close(closed_by_service). Nothing if k is not open.
-    // DISCONNECT 레코드, 그다음 on_close(closed_by_service). k가 열려 있지 않으면 아무것도 하지 않는다.
+    // DISCONNECT record, then on_close(closed_by_service); a detached session gets no record. Nothing if k is not
+    // open.
+    //
+    // DISCONNECT 레코드, 그다음 on_close(closed_by_service). detach된 세션에는 레코드가 없다. k가 열려 있지 않으면
+    // 아무것도 하지 않는다.
     void disconnect_session(const session_key& k);
 
     // Posted by backend_server. `batch` holds the records from `gateway` whose key hashes here.
@@ -135,11 +144,33 @@ private:
         std::vector<char> batch;      // records waiting for the next flush / 다음 flush를 기다리는 레코드
     };
 
+    // A session whose tunnel closed, kept until `deadline`.
+    // 터널이 닫힌 세션. `deadline`까지 보관한다.
+    struct detached_session
+    {
+        std::unique_ptr<service_session> session;
+        std::chrono::steady_clock::time_point deadline;
+    };
+    using detached_map = std::unordered_map<session_key, detached_session, session_key_hash>;
+
     void on_record(std::uint64_t gateway, const link::record& r);
     void open(const session_key& k);
     // Takes k out of the table, then calls on_close. False if k was not open.
     // k를 표에서 꺼낸 뒤 on_close를 부른다. k가 열려 있지 않았으면 false.
     bool end(const session_key& k, close_reason why);
+    // Moves the open session k to the detached table, then calls on_detach. Nothing if k is not open.
+    // 열린 세션 k를 detach 표로 옮긴 뒤 on_detach를 부른다. k가 열려 있지 않으면 아무것도 하지 않는다.
+    void detach(const session_key& k);
+    // Back to the table, the CONNECT answer, then on_reattach. False if k is not detached.
+    // 표로 되돌리고, CONNECT에 답하고, on_reattach를 부른다. k가 detach되어 있지 않으면 false.
+    bool reattach(const session_key& k);
+    // end() for a detached session.
+    // detach된 세션의 end().
+    bool end_detached(const session_key& k, close_reason why);
+    // Takes every detached session that `pick` chooses out of the table.
+    // `pick`이 고른 detach된 세션을 모두 표에서 꺼낸다.
+    template <class Pred>
+    std::vector<std::pair<session_key, std::unique_ptr<service_session>>> take_detached(Pred pick);
     void reply(const session_key& k, link::control c, std::span<const char> payload = {});
     // The batch of a gateway that is up with room for a record of `size` bytes, or nullptr.
     // 살아 있는 gateway의 묶음으로 `size`바이트 레코드가 들어갈 자리가 있는 것. 없으면 nullptr.
@@ -157,12 +188,14 @@ private:
     asio::io_context io_{1};
     asio::steady_timer expiry_;
     std::size_t index_;
+    std::chrono::milliseconds linger_;
     std::chrono::milliseconds sweep_interval_;
     link_sender sender_;
     std::unique_ptr<shard_service> service_;
     // declared after service_, so the sessions' data goes before the service
     // service_ 뒤에 선언한다. 그래서 세션의 데이터가 서비스보다 먼저 사라진다
     backend_sessions<std::unique_ptr<service_session>> sessions_;
+    detached_map detached_; // no key is in both tables / 두 표에 같이 있는 키는 없다
     std::atomic<std::size_t> count_{0};
     std::unordered_map<std::uint64_t, gateway_state> gateways_;
     bool flush_posted_ = false;

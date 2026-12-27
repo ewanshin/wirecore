@@ -1,6 +1,7 @@
 #include "wirecore/backend/backend_shard.h"
 
 #include <algorithm>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <utility>
@@ -20,16 +21,28 @@ std::string sid_text(std::uint64_t sid)
     return lpn::sid::from_value(sid).to_string();
 }
 
+// The sweep looks at every session, so it runs only every quarter of the timeout or of the linger time, and at least
+// once a second.
+//
+// sweep은 모든 세션을 보므로 timeout이나 linger 시간의 4분의 1마다만, 그리고 적어도 1초에 한 번 돈다.
+std::chrono::milliseconds sweep_every(std::chrono::milliseconds session_timeout, std::chrono::milliseconds linger)
+{
+    std::chrono::milliseconds every = std::min(session_timeout / 4, std::chrono::milliseconds(1000));
+    if (linger > std::chrono::milliseconds::zero())
+    {
+        every = std::min(every, linger / 4);
+    }
+    return std::max(every, std::chrono::milliseconds(1));
+}
+
 } // namespace
 
-// The sweep looks at every session, so it runs only every quarter of the timeout, and at least once a second.
-// sweep은 모든 세션을 보므로 timeout의 4분의 1마다만, 그리고 적어도 1초에 한 번 돈다.
 backend_shard::backend_shard(std::size_t index, std::chrono::milliseconds session_timeout,
-                             std::unique_ptr<shard_service> service)
+                             std::chrono::milliseconds linger, std::unique_ptr<shard_service> service)
     : expiry_(io_),
       index_(index),
-      sweep_interval_(
-          std::max(std::chrono::milliseconds(1), std::min(session_timeout / 4, std::chrono::milliseconds(1000)))),
+      linger_(linger),
+      sweep_interval_(sweep_every(session_timeout, linger)),
       service_(std::move(service)),
       sessions_(session_timeout)
 {}
@@ -41,7 +54,7 @@ void backend_shard::set_sender(link_sender sender)
 
 void backend_shard::count_changed()
 {
-    count_.store(sessions_.size(), std::memory_order_relaxed);
+    count_.store(sessions_.size() + detached_.size(), std::memory_order_relaxed);
 }
 
 // ---- records from the link thread ----
@@ -117,7 +130,14 @@ void backend_shard::on_record(std::uint64_t gateway, const link::record& r)
     }
     case link::control::disconnect:
     {
-        end(k, close_reason::disconnect);
+        if (linger_ > std::chrono::milliseconds::zero())
+        {
+            detach(k);
+        }
+        else
+        {
+            end(k, close_reason::disconnect);
+        }
         break;
     }
     default:
@@ -138,6 +158,10 @@ void backend_shard::on_record(std::uint64_t gateway, const link::record& r)
 // 있다. on_open이 그것을 닫을 수 있으므로 결과는 세션이 아직 있을 때만 보관한다.
 void backend_shard::open(const session_key& k)
 {
+    if (reattach(k))
+    {
+        return;
+    }
     end(k, close_reason::replaced);
     reply(k, link::control::connect);
     sessions_.open(k);
@@ -163,10 +187,79 @@ bool backend_shard::end(const session_key& k, close_reason why)
     return true;
 }
 
+// ---- detached sessions ----
+
+// In the detached table before on_detach, so what the service calls from on_detach finds the session detached.
+// on_detach 전에 detach 표에 넣는다. 그래서 서비스가 on_detach에서 무엇을 부르든 세션은 detach된 상태다.
+void backend_shard::detach(const session_key& k)
+{
+    std::optional<std::unique_ptr<service_session>> taken = sessions_.take(k);
+    if (!taken)
+    {
+        return;
+    }
+    service_session* s = taken->get();
+    detached_.emplace(k, detached_session{std::move(*taken), std::chrono::steady_clock::now() + linger_});
+    service_->on_detach(*this, k, s);
+}
+
+bool backend_shard::reattach(const session_key& k)
+{
+    const auto it = detached_.find(k);
+    if (it == detached_.end())
+    {
+        return false;
+    }
+    std::unique_ptr<service_session> session = std::move(it->second.session);
+    detached_.erase(it);
+    service_session* s = session.get();
+    reply(k, link::control::connect);
+    *sessions_.open(k) = std::move(session);
+    service_->on_reattach(*this, k, s);
+    return true;
+}
+
+bool backend_shard::end_detached(const session_key& k, close_reason why)
+{
+    const auto it = detached_.find(k);
+    if (it == detached_.end())
+    {
+        return false;
+    }
+    const std::unique_ptr<service_session> session = std::move(it->second.session);
+    detached_.erase(it);
+    count_changed();
+    service_->on_close(*this, k, session.get(), why);
+    return true;
+}
+
+template <class Pred>
+std::vector<std::pair<session_key, std::unique_ptr<service_session>>> backend_shard::take_detached(Pred pick)
+{
+    std::vector<std::pair<session_key, std::unique_ptr<service_session>>> out;
+    for (auto it = detached_.begin(); it != detached_.end();)
+    {
+        if (pick(it->first, it->second))
+        {
+            out.emplace_back(it->first, std::move(it->second.session));
+            it = detached_.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+    return out;
+}
+
 // ---- the service's calls ----
 
 void backend_shard::send_data(const session_key& k, std::span<const char> payload)
 {
+    if (!detached_.empty() && detached_.contains(k))
+    {
+        return;
+    }
     reply(k, link::control::data, payload);
 }
 
@@ -191,6 +284,7 @@ void backend_shard::close_session(const session_key& k)
 {
     if (sessions_.find(k) == nullptr)
     {
+        end_detached(k, close_reason::closed_by_service);
         return;
     }
     reply(k, link::control::close);
@@ -201,6 +295,7 @@ void backend_shard::disconnect_session(const session_key& k)
 {
     if (sessions_.find(k) == nullptr)
     {
+        end_detached(k, close_reason::closed_by_service);
         return;
     }
     reply(k, link::control::disconnect);
@@ -341,6 +436,12 @@ void backend_shard::on_gateway_down(std::uint64_t gateway)
     g.up = false;
     g.batch.clear();
     auto gone = sessions_.take_gateway(gateway);
+    auto gone_detached = take_detached(
+        [gateway](const session_key& k, const detached_session&)
+        {
+            return k.gateway == gateway;
+        });
+    std::move(gone_detached.begin(), gone_detached.end(), std::back_inserter(gone));
     count_changed();
     for (auto& [k, s] : gone)
     {
@@ -377,8 +478,14 @@ void backend_shard::arm_expiry()
 
 void backend_shard::expire()
 {
-    auto expired = sessions_.take_expired(std::chrono::steady_clock::now());
-    if (expired.empty())
+    const auto now = std::chrono::steady_clock::now();
+    auto expired = sessions_.take_expired(now);
+    auto lingered = take_detached(
+        [now](const session_key&, const detached_session& d)
+        {
+            return now >= d.deadline;
+        });
+    if (expired.empty() && lingered.empty())
     {
         return;
     }
@@ -388,7 +495,16 @@ void backend_shard::expire()
         reply(k, link::control::disconnect);
         service_->on_close(*this, k, s.get(), close_reason::timeout);
     }
-    server_log.info("[backend] shard ", index_, ": ", expired.size(), " sessions timed out");
+    // No record: the tunnel of a detached session is already closed.
+    // 레코드는 없다. detach된 세션의 터널은 이미 닫혔다.
+    for (auto& [k, s] : lingered)
+    {
+        service_->on_close(*this, k, s.get(), close_reason::linger_ended);
+    }
+    if (!expired.empty())
+    {
+        server_log.info("[backend] shard ", index_, ": ", expired.size(), " sessions timed out");
+    }
 }
 
 // ---- stop ----
@@ -409,6 +525,12 @@ void backend_shard::close_all()
     closed_ = true;
     expiry_.cancel();
     auto all = sessions_.take_all();
+    auto all_detached = take_detached(
+        [](const session_key&, const detached_session&)
+        {
+            return true;
+        });
+    std::move(all_detached.begin(), all_detached.end(), std::back_inserter(all));
     count_changed();
     for (auto& [k, s] : all)
     {

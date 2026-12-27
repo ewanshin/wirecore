@@ -65,6 +65,9 @@ struct backend_file
     // For measurement only; empty means mixed. A server whose schema has no such key leaves it empty.
     // 측정 전용이며 비어 있으면 mixed다. 스키마에 이 키가 없는 서버는 비워 둔다.
     std::optional<wirecore::shard_hash> shard_hash{};
+    // 0 is off, not a default. A server whose schema has no linger_ms key leaves it 0.
+    // 0은 기본값이 아니라 끈 것이다. 스키마에 linger_ms 키가 없는 서버는 0으로 둔다.
+    std::uint32_t linger_ms = 0;
 };
 
 // The checked configuration.
@@ -79,6 +82,7 @@ struct backend_config
     std::chrono::milliseconds session_timeout{15000};
     std::size_t threads = 1; // shards, 1..backend_server::MAX_SHARDS / 샤드 수, 1..backend_server::MAX_SHARDS
     wirecore::shard_hash hash = wirecore::shard_hash::mixed; // for measurement only / 측정 전용
+    std::chrono::milliseconds linger{0};                     // 0: off / 0은 끔
 };
 
 class backend_app

@@ -34,6 +34,10 @@ std::vector<std::unique_ptr<backend_shard>> make_shards(const backend_server_opt
     {
         throw std::invalid_argument("session_timeout must be positive");
     }
+    if (o.linger < std::chrono::milliseconds::zero())
+    {
+        throw std::invalid_argument("linger must not be negative");
+    }
     std::vector<std::unique_ptr<backend_shard>> shards;
     for (std::size_t i = 0; i < o.threads; ++i)
     {
@@ -42,7 +46,7 @@ std::vector<std::unique_ptr<backend_shard>> make_shards(const backend_server_opt
         {
             throw std::invalid_argument("the service factory returned nullptr for shard " + std::to_string(i));
         }
-        shards.push_back(std::make_unique<backend_shard>(i, o.session_timeout, std::move(service)));
+        shards.push_back(std::make_unique<backend_shard>(i, o.session_timeout, o.linger, std::move(service)));
     }
     return shards;
 }
