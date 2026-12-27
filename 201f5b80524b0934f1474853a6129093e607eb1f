@@ -1,0 +1,10 @@
+터널이 닫힌 뒤에도 뒷단 세션을 linger 시간 동안 유지
+
+linger 시간이 있는 뒷단은 DISCONNECT에 세션을 닫지 않는다. detach하고
+(on_detach), 그 시간 안에 같은 키의 CONNECT가 오면 같은 service_session을
+되돌린다(on_reattach). linger 시간이 끝나면 close_reason::linger_ended로
+닫는다. 그래서 응용은 클라이언트가 터널을 다시 여는 동안 로그인을 유지할
+수 있다.
+
+linger 시간은 backend_server_options::linger이고 backend_file::linger_ms에서
+온다. 기본값 0은 예전 동작을 유지하므로 EchoServer는 바뀌지 않는다.
