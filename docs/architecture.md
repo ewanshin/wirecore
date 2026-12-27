@@ -752,9 +752,9 @@ clean.
 | `test_shard_timeout` | `session_timeout` 300 ms. KEEPALIVE every 100 ms for 1 s holds the session. Silence brings a DISCONNECT record and `on_close(timeout)` within 1 s |
 | `test_shard_gateway_down` | A new DEALER with the same sid replaces one with 3 sessions: 3 `on_close(gateway_down)`, and DATA on the new connection gets DISCONNECT |
 | `test_shard_replaced` | CONNECT twice for one key: 2 `on_open`, 1 `on_close(replaced)` |
-| `test_linger_reattach` | Linger 200 ms (the `test_linger_*` below too, unless said). DISCONNECT detaches, CONNECT reattaches the same `service_session` with `on_reattach`; it stays live past the old deadline |
-| `test_linger_ends_then_connect_is_new` | No CONNECT: `on_close(linger_ended)` and no record. A later CONNECT calls `on_open` |
-| `test_linger_data_while_detached` | DATA and KEEPALIVE get DISCONNECT and no `on_data`; a later CONNECT still reattaches |
+| `test_linger_reattach` | Linger 1 s. DISCONNECT detaches, CONNECT reattaches the same `service_session` with `on_reattach`; it stays live past the old deadline |
+| `test_linger_ends_then_connect_is_new` | Linger 200 ms. No CONNECT: `on_close(linger_ended)` and no record. A later CONNECT calls `on_open` |
+| `test_linger_data_while_detached` | Linger 5 s. DATA and KEEPALIVE get DISCONNECT and no `on_data`; a later CONNECT still reattaches |
 | `test_linger_outlives_session_timeout` | `session_timeout` 200 ms, linger 5 s: after 500 ms the detached session is still there |
 | `test_linger_gateway_down` | Linger 5 s. A gateway down and a server stop each bring `on_close(gateway_down)` to a detached session, no record |
 | `test_linger_send_and_close_while_detached` | Linger 5 s. From `on_detach`: `send_data` sends nothing, `close_session` and `disconnect_session` bring `on_close(closed_by_service)` and no record |

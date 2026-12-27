@@ -1,6 +1,7 @@
 #include "wirecore/backend/backend_shard.h"
 
 #include <algorithm>
+#include <cassert>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -198,8 +199,19 @@ void backend_shard::detach(const session_key& k)
     {
         return;
     }
+    // open() reattaches a detached key, so no key is in both tables.
+    // open()은 detach된 키를 다시 붙이므로 두 표에 같이 있는 키는 없다.
+    const auto [slot, inserted] = detached_.try_emplace(k);
+    assert(inserted);
+    if (!inserted)
+    {
+        server_log.error("[backend] shard ", index_, ": a session of ", sid_text(k.gateway), " was already detached");
+        count_changed();
+        service_->on_close(*this, k, taken->get(), close_reason::replaced);
+        return;
+    }
     service_session* s = taken->get();
-    detached_.emplace(k, detached_session{std::move(*taken), std::chrono::steady_clock::now() + linger_});
+    slot->second = {std::move(*taken), std::chrono::steady_clock::now() + linger_};
     service_->on_detach(*this, k, s);
 }
 
@@ -504,6 +516,10 @@ void backend_shard::expire()
     if (!expired.empty())
     {
         server_log.info("[backend] shard ", index_, ": ", expired.size(), " sessions timed out");
+    }
+    if (!lingered.empty())
+    {
+        server_log.debug("[backend] shard ", index_, ": ", lingered.size(), " detached sessions ended");
     }
 }
 

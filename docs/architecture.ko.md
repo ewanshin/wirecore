@@ -742,9 +742,9 @@ codec과 libzmq:
 | `test_shard_timeout` | `session_timeout` 300 ms. 1초 동안 100 ms마다의 KEEPALIVE가 세션을 유지한다. 조용하면 1초 안에 DISCONNECT 레코드와 `on_close(timeout)`가 온다 |
 | `test_shard_gateway_down` | 세션 3개를 연 DEALER를 같은 sid의 새 DEALER가 바꾼다: `on_close(gateway_down)` 3번, 새 연결의 DATA는 DISCONNECT를 받는다 |
 | `test_shard_replaced` | 한 키에 CONNECT 두 번: `on_open` 2번, `on_close(replaced)` 1번 |
-| `test_linger_reattach` | linger 200 ms(따로 적지 않으면 아래 `test_linger_*`도). DISCONNECT는 detach하고, CONNECT는 같은 `service_session`을 `on_reattach`로 다시 붙인다. 옛 마감이 지나도 살아 있다 |
-| `test_linger_ends_then_connect_is_new` | CONNECT가 없으면 `on_close(linger_ended)`이고 레코드는 없다. 그 뒤의 CONNECT는 `on_open`을 부른다 |
-| `test_linger_data_while_detached` | DATA와 KEEPALIVE는 DISCONNECT를 받고 `on_data`는 없다. 그 뒤의 CONNECT는 여전히 다시 붙인다 |
+| `test_linger_reattach` | linger 1 s. DISCONNECT는 detach하고, CONNECT는 같은 `service_session`을 `on_reattach`로 다시 붙인다. 옛 마감이 지나도 살아 있다 |
+| `test_linger_ends_then_connect_is_new` | linger 200 ms. CONNECT가 없으면 `on_close(linger_ended)`이고 레코드는 없다. 그 뒤의 CONNECT는 `on_open`을 부른다 |
+| `test_linger_data_while_detached` | linger 5 s. DATA와 KEEPALIVE는 DISCONNECT를 받고 `on_data`는 없다. 그 뒤의 CONNECT는 여전히 다시 붙인다 |
 | `test_linger_outlives_session_timeout` | `session_timeout` 200 ms, linger 5 s: 500 ms 뒤에도 detach된 세션이 있다 |
 | `test_linger_gateway_down` | linger 5 s. gateway down과 server stop은 각각 detach된 세션에 `on_close(gateway_down)`를 준다. 레코드 없음 |
 | `test_linger_send_and_close_while_detached` | linger 5 s. `on_detach`에서: `send_data`는 아무것도 보내지 않고, `close_session`과 `disconnect_session`은 `on_close(closed_by_service)`를 부르며 레코드는 없다 |

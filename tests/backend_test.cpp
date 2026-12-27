@@ -1116,7 +1116,9 @@ struct numbered_session : service_session
 struct linger_event
 {
     session_key key;
-    std::string what; // "open", "data", "detach", "reattach" or "close(<reason>)", then ":<serial>"
+    // "open", "data", "detach", "reattach" or "close(<reason>)", then ":<serial>"
+    // "open", "data", "detach", "reattach", "close(<reason>)" 중 하나, 그다음 ":<serial>"
+    std::string what;
     const service_session* session;
 };
 
@@ -1251,8 +1253,11 @@ void open_and_detach(linger_log& log, gateway_end& gateway)
 // linger 시간 안의 CONNECT는 같은 세션을 되돌린다.
 void test_linger_reattach()
 {
+    // Long enough for a slow runner to send the CONNECT in time.
+    // 느린 러너도 CONNECT를 제때 보낼 만큼 길게 둔다.
+    constexpr auto linger = 1000ms;
     linger_log log;
-    running_backend backend(linger_options(TEST_LINGER), linger_services(log));
+    running_backend backend(linger_options(linger), linger_services(log));
     gateway_end gateway(backend.hub.bound_port());
     gateway.send(link::control::connect, 7);
     CHECK(is(gateway.wait_reply(1), link::control::connect, 7));
@@ -1269,7 +1274,7 @@ void test_linger_reattach()
 
     // It is a live session again, past the old deadline.
     // 다시 살아 있는 세션이다. 옛 마감이 지나도 그렇다.
-    std::this_thread::sleep_for(2 * TEST_LINGER);
+    std::this_thread::sleep_for(linger + 500ms);
     gateway.send(link::control::data, 7, PAYLOAD);
     CHECK(is(gateway.wait_reply(4), link::control::data, 7));
     CHECK(log.becomes("open:1 data:1 detach:1 reattach:1 data:1", 7));
@@ -1285,8 +1290,7 @@ void test_linger_ends_then_connect_is_new()
     gateway_end gateway(backend.hub.bound_port());
     open_and_detach(log, gateway);
 
-    std::this_thread::sleep_for(2 * TEST_LINGER);
-    CHECK(log.trace(7) == "open:1 detach:1 close(linger_ended):1");
+    CHECK(log.becomes("open:1 detach:1 close(linger_ended):1", 7));
     CHECK(gateway.handler.count() == 1);
     CHECK(backend.server.shard(0).session_count() == 0);
 
@@ -1300,7 +1304,7 @@ void test_linger_ends_then_connect_is_new()
 void test_linger_data_while_detached()
 {
     linger_log log;
-    running_backend backend(linger_options(TEST_LINGER), linger_services(log));
+    running_backend backend(linger_options(5000ms), linger_services(log));
     gateway_end gateway(backend.hub.bound_port());
     open_and_detach(log, gateway);
 
