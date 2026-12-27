@@ -1935,34 +1935,59 @@ std::optional<shard_hash> configured_shard_hash(const backend_file& file)
     return app.config().hash;
 }
 
-// shard_hash: mixed by default, identity accepted, and a wrong value reported with the rest of the problems.
-// shard_hash: 기본은 mixed, identity는 받고, 틀린 값은 다른 문제와 함께 알린다.
+// read_shard_hash: nullopt when the key is absent or wrong; only a wrong value adds a problem.
+// read_shard_hash: 키가 없거나 틀리면 nullopt. 틀린 값만 문제를 더한다.
+void test_read_shard_hash()
+{
+    wirecore::config::echo_config c;
+    std::vector<std::string> problems;
+    CHECK(read_shard_hash(c, problems) == std::nullopt);
+    CHECK(problems.empty());
+    c.set_shard_hash("mixed");
+    CHECK(read_shard_hash(c, problems) == shard_hash::mixed);
+    CHECK(problems.empty());
+    c.set_shard_hash("identity");
+    CHECK(read_shard_hash(c, problems) == shard_hash::identity);
+    CHECK(problems.empty());
+    c.set_shard_hash("bogus");
+    CHECK(read_shard_hash(c, problems) == std::nullopt);
+    CHECK(problems == std::vector<std::string>{"shard_hash: expected mixed|identity, got 'bogus'"});
+}
+
+// shard_hash from a file through backend_app: mixed by default, identity accepted, and a wrong value reported with
+// the rest of the problems.
+//
+// 파일의 shard_hash를 backend_app까지: 기본은 mixed, identity는 받고, 틀린 값은 다른 문제와 함께 알린다.
 void test_echo_config_shard_hash()
 {
     const std::filesystem::path path = std::filesystem::temp_directory_path() / "wirecore_backend_test_hash.json";
-    std::ofstream(path, std::ios::binary) << R"({"shard_hash": "identity"})";
-    wirecore::config::echo_config c;
-    read_config_file(utf8_path(path), c);
-    std::filesystem::remove(path);
-    CHECK(c.has_shard_hash() && c.shard_hash() == "identity");
+    // Fills backend_file the way EchoServer's loader does.
+    // EchoServer의 loader처럼 backend_file을 채운다.
+    const auto load = [&](const char* text)
+    {
+        std::ofstream(path, std::ios::binary) << text;
+        wirecore::config::echo_config c;
+        read_config_file(utf8_path(path), c);
+        std::filesystem::remove(path);
+        backend_file file;
+        file.bind_port = 19101;
+        file.log.set_level("off");
+        file.shard_hash = read_shard_hash(c, file.problems);
+        return file;
+    };
 
-    backend_file file;
-    file.bind_port = 19101;
-    file.log.set_level("off");
-    CHECK(configured_shard_hash(file) == shard_hash::mixed);
-    file.shard_hash = "mixed";
-    CHECK(configured_shard_hash(file) == shard_hash::mixed);
-    file.shard_hash = "identity";
-    CHECK(configured_shard_hash(file) == shard_hash::identity);
+    CHECK(configured_shard_hash(load("{}")) == shard_hash::mixed);
+    CHECK(configured_shard_hash(load(R"({"shard_hash": "mixed"})")) == shard_hash::mixed);
+    CHECK(configured_shard_hash(load(R"({"shard_hash": "identity"})")) == shard_hash::identity);
 
-    file.shard_hash = "bogus";
+    backend_file file = load(R"({"shard_hash": "bogus"})");
     file.bind_port = 0;
     std::ostringstream errors;
     std::streambuf* const old = std::cerr.rdbuf(errors.rdbuf());
     const bool accepted = configured_shard_hash(file).has_value();
     std::cerr.rdbuf(old);
     CHECK(!accepted);
-    CHECK(errors.str().find("shard_hash:") != std::string::npos);
+    CHECK(errors.str().find("shard_hash: expected mixed|identity, got 'bogus'") != std::string::npos);
     CHECK(errors.str().find("bind_port:") != std::string::npos);
 }
 
@@ -1984,6 +2009,7 @@ int main(int argc, char* argv[])
     test_backend_config(); // starts and stops the logger itself / 로거를 스스로 시작하고 멈춘다
     test_config_file();
     test_echo_config_mode();
+    test_read_shard_hash();
     test_echo_config_shard_hash();
     test_server_options();
     test_echo_mode_sink();       // starts and stops the logger itself / 로거를 스스로 시작하고 멈춘다

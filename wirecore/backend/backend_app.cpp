@@ -65,14 +65,7 @@ backend_config make_config(const std::string& name, const command_line& cli, con
         c.threads = file.threads;
     }
 
-    if (file.shard_hash == "identity")
-    {
-        c.hash = shard_hash::identity;
-    }
-    else if (file.shard_hash && *file.shard_hash != "mixed")
-    {
-        problems.push_back("shard_hash: expected mixed|identity, got '" + *file.shard_hash + "'");
-    }
+    c.hash = file.shard_hash.value_or(shard_hash::mixed);
 
     apply_link_section(file.link, c.link, problems);
     apply_log_section(file.log, c.log, problems);

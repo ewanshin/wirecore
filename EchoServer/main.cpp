@@ -30,10 +30,7 @@ wirecore::backend_file load_echo_file(const std::string& path, wirecore::echo_op
     wirecore::config::echo_config c;
     wirecore::read_config_file(path, c);
     wirecore::backend_file file{c.log(), c.link(), c.bind_port(), c.session_timeout_ms(), c.threads(), {}};
-    if (c.has_shard_hash())
-    {
-        file.shard_hash = c.shard_hash();
-    }
+    file.shard_hash = wirecore::read_shard_hash(c, file.problems);
     echo = wirecore::read_echo_options(c, file.problems);
     return file;
 }

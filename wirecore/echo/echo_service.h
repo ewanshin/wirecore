@@ -21,10 +21,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "wirecore/backend/backend_sessions.h"
 #include "wirecore/backend/shard_service.h"
 #include "echo_config.pb.h"
 
@@ -52,6 +54,12 @@ struct echo_options
 // mode와 group_size를 읽는다. 없는 키와 0인 group_size는 기본값을 유지한다. 잘못된 값은 `problems`에 한 줄씩 더하고
 // 그것도 기본값을 유지한다.
 echo_options read_echo_options(const wirecore::config::echo_config& c, std::vector<std::string>& problems);
+
+// Reads shard_hash, a key for measurement only. nullopt when the key is absent, and when its value is wrong, which
+// also adds a line to `problems`.
+//
+// 측정 전용 키인 shard_hash를 읽는다. 키가 없으면 nullopt. 값이 틀려도 nullopt이고 `problems`에 한 줄을 더한다.
+std::optional<shard_hash> read_shard_hash(const wirecore::config::echo_config& c, std::vector<std::string>& problems);
 
 // One per shard. The destructor logs `echo: shard <i> data records received=<n>` (info): the DATA records that
 // reached on_data, in every mode. The measurement scripts add these lines up.

@@ -57,6 +57,24 @@ echo_options read_echo_options(const wirecore::config::echo_config& c, std::vect
     return out;
 }
 
+std::optional<shard_hash> read_shard_hash(const wirecore::config::echo_config& c, std::vector<std::string>& problems)
+{
+    if (!c.has_shard_hash())
+    {
+        return std::nullopt;
+    }
+    if (c.shard_hash() == "mixed")
+    {
+        return shard_hash::mixed;
+    }
+    if (c.shard_hash() == "identity")
+    {
+        return shard_hash::identity;
+    }
+    problems.push_back("shard_hash: expected mixed|identity, got '" + c.shard_hash() + "'");
+    return std::nullopt;
+}
+
 echo_service::echo_service(echo_mode mode, std::size_t group_size, std::size_t shard_index)
     : mode_(mode),
       group_size_(group_size),

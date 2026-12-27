@@ -62,11 +62,9 @@ struct backend_file
     // What the server's own loader found wrong in its keys; reported together with the rest.
     // 서버의 loader가 자기 키에서 찾은 문제. 나머지와 함께 알린다.
     std::vector<std::string> problems;
-    // "mixed" (also when absent) or "identity", for measurement only. A server whose schema has no such key leaves
-    // it empty.
-    //
-    // "mixed"(없을 때도) 또는 "identity". 측정 전용이다. 스키마에 이 키가 없는 서버는 비워 둔다.
-    std::optional<std::string> shard_hash{};
+    // For measurement only; empty means mixed. A server whose schema has no such key leaves it empty.
+    // 측정 전용이며 비어 있으면 mixed다. 스키마에 이 키가 없는 서버는 비워 둔다.
+    std::optional<wirecore::shard_hash> shard_hash{};
 };
 
 // The checked configuration.
