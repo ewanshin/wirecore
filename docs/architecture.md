@@ -26,7 +26,9 @@ behind it, and the ZeroMQ link between them.
 - Every name is in namespace `wirecore`, with `lpn`, `link`, `logging`, `console`, `utf8`, `os_limits`, `testing` and
   `config` (generated from the proto package) nested in it. This document leaves out the `wirecore::` prefix.
 
-There are 13 projects (build targets with a vcxproj) and 3 header-only targets without one. Other folders and files:
+There are 13 projects (build targets with a vcxproj) and 3 header-only library targets without one. The root
+`CMakeLists.txt` also defines three build-option targets without one: `wirecore_asio`, `wirecore_zmq` and
+`wirecore_options`. Other folders and files:
 
 - `wirecore/lpn/` - the client wire protocol implementation. Header-only. VS: the `wirecore\lpn` filter of
   `wire_test`.
@@ -71,7 +73,7 @@ on", a wirecore target is written by its folder name.
 | `wirecore_backend` | static lib | `wirecore/backend/` | lpn, logging, link, proto, app | What backends share: session table, shards, process lifecycle |
 | `wirecore_echo` | static lib | `wirecore/echo/` | backend, proto | The echo service, the example of a service |
 | `wirecore_gateway` | static lib | `wirecore/gateway/` | lpn, logging, link, app | The gateway: client sessions, shards, tunnels, backend table, link handler, process lifecycle |
-| `wirecore_testing` | header-only | `wirecore/testing/` | - | `test_support.h`, for test executables |
+| `wirecore_testing` | header-only | `wirecore/testing/` | common | `test_support.h`, for test executables |
 | `GatewayServer` | executable | `GatewayServer/` | gateway | The gateway process |
 | `EchoServer` | executable | `EchoServer/` | echo | Backend that tests and measures the gateway: modes `echo`, `sink`, `multicast` |
 | `wire_test` | test | `tests/` | lpn, testing (compiles `tests/wire_test.proto`) | Byte-level wire format test |
@@ -879,7 +881,7 @@ ctest --preset windows-debug -R wire_test --output-on-failure  # one
 
 ## Current state
 
-Build and test results of the imported tree:
+Build and test results of the imported tree, at `c5020e7`:
 
 | Platform | Builds | Result |
 |---|---|---|
@@ -895,6 +897,16 @@ Build and test results of the imported tree:
   (`sprintf` deprecated); `macos` also has protobuf's `generated_message_tctable_impl.h`.
 - `wire_test`, `link_test`, `backend_test` and `gateway_test` were each run 30 times in a row with no failure:
   `windows-debug`, `linux-release`.
+
+Stage 1B cleaned up names, include paths and boundaries with no behaviour change. Its results, at `6e4ba17`:
+
+- CMake `windows-debug`, `windows-release`, VS solution Release, `linux-release` and `macos-release`: 0 warnings outside
+  `third_party/`.
+- `wire_test`, `link_test`, `backend_test` and `gateway_test`: 30 runs each on `windows-release` and `linux-release`,
+  0 failures.
+- A consumer's benchmark script: throughput stayed within 3 % of `c5020e7`.
+- `windows-release`, VS Release, the 30 runs and the benchmark ran at `4c5c89d`. `6e4ba17` differs from it only in
+  CMake link lines.
 
 ## Change procedures
 

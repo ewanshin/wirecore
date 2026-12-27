@@ -25,7 +25,9 @@ ZeroMQ link.
 - 모든 이름은 namespace `wirecore`에 있고, 그 안에 `lpn`, `link`, `logging`, `console`, `utf8`, `os_limits`,
   `testing`, `config`(proto 패키지에서 생성)가 있다. 이 문서는 `wirecore::` 접두어를 생략한다.
 
-프로젝트(vcxproj가 있는 빌드 타깃)는 13개이고, vcxproj가 없는 header-only 타깃이 3개다. 그 밖의 폴더와 파일:
+프로젝트(vcxproj가 있는 빌드 타깃)는 13개이고, vcxproj가 없는 header-only 라이브러리 타깃이 3개다. 루트
+`CMakeLists.txt`는 vcxproj가 없는 빌드 옵션 타깃 세 개도 정의한다: `wirecore_asio`, `wirecore_zmq`,
+`wirecore_options`. 그 밖의 폴더와 파일:
 
 - `wirecore/lpn/` - 클라이언트 와이어 프로토콜 구현. header-only다. VS: `wire_test`의 `wirecore\lpn` 필터.
 - `wirecore/common/`의 헤더:
@@ -66,7 +68,7 @@ ZeroMQ link.
 | `wirecore_backend` | 정적 lib | `wirecore/backend/` | lpn, logging, link, proto, app | 뒷단이 공유하는 것: 세션 표, 샤드, 프로세스 생명주기 |
 | `wirecore_echo` | 정적 lib | `wirecore/echo/` | backend, proto | echo 서비스, 서비스의 예 |
 | `wirecore_gateway` | 정적 lib | `wirecore/gateway/` | lpn, logging, link, app | gateway: 클라이언트 세션, 샤드, 터널, 뒷단 표, link handler, 프로세스 생명주기 |
-| `wirecore_testing` | header-only | `wirecore/testing/` | - | 테스트 실행 파일용 `test_support.h` |
+| `wirecore_testing` | header-only | `wirecore/testing/` | common | 테스트 실행 파일용 `test_support.h` |
 | `GatewayServer` | 실행 파일 | `GatewayServer/` | gateway | gateway 프로세스 |
 | `EchoServer` | 실행 파일 | `EchoServer/` | echo | gateway를 시험하고 측정하는 뒷단: `echo`, `sink`, `multicast` mode |
 | `wire_test` | 테스트 | `tests/` | lpn, testing (`tests/wire_test.proto`를 함께 컴파일) | 바이트 단위 와이어 형식 테스트 |
@@ -865,7 +867,7 @@ ctest --preset windows-debug -R wire_test --output-on-failure  # one
 
 ## 현재 상태
 
-가져온 트리의 빌드와 테스트 결과:
+가져온 트리의 빌드와 테스트 결과. `c5020e7`에서 얻었다:
 
 | 플랫폼 | 빌드 | 결과 |
 |---|---|---|
@@ -881,6 +883,15 @@ ctest --preset windows-debug -R wire_test --output-on-failure  # one
   (`sprintf` deprecated). `macos`에는 protobuf의 `generated_message_tctable_impl.h`도 있다.
 - `wire_test`, `link_test`, `backend_test`, `gateway_test`를 각각 30번 이어서 돌려 실패가 없었다: `windows-debug`,
   `linux-release`.
+
+1B단계는 동작을 바꾸지 않고 이름, include 경로, 경계를 정리했다. `6e4ba17`에서의 결과:
+
+- CMake `windows-debug`, `windows-release`, VS 솔루션 Release, `linux-release`, `macos-release`: `third_party/` 밖의
+  경고 0.
+- `wire_test`, `link_test`, `backend_test`, `gateway_test`: `windows-release`와 `linux-release`에서 각각 30번 돌려
+  실패 0.
+- 사용처의 벤치마크 스크립트: 처리량이 `c5020e7` 대비 3 % 안이었다.
+- `windows-release`, VS Release, 30번 반복, 벤치마크는 `4c5c89d`에서 돌렸다. `6e4ba17`은 CMake 링크 줄만 다르다.
 
 ## 변경 절차
 
